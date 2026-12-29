@@ -29,3 +29,15 @@ jobs:
           $setup = (Get-ChildItem src-tauri\target\release\bundle\nsis\*setup.exe)[0].FullName
           powershell -ExecutionPolicy Bypass -File tests\setup.ps1 -Setup $setup -Clip clip.mkv
           exit $LASTEXITCODE
+      - name: Files for a release
+        shell: powershell
+        run: |
+          mkdir ready, portable | Out-Null
+          Copy-Item (Get-ChildItem src-tauri\target\release\bundle\nsis\*setup.exe)[0].FullName ready\Binge-setup.exe
+          Copy-Item src-tauri\target\release\Binge.exe, src-tauri\mpv\libmpv-2.dll portable
+          Copy-Item public\fonts portable\fonts -Recurse
+          Copy-Item LICENSE, THIRD-PARTY.md portable
+          Compress-Archive portable\* ready\Binge-windows.zip
+          Get-FileHash ready\* | Format-List
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: ready, retention-days: 14 }
