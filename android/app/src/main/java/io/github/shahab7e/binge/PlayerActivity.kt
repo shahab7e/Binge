@@ -188,12 +188,15 @@ class PlayerActivity : Activity() {
     private val beat = java.util.TreeSet<Long>()
     private var rate = 0f
     private fun listen(at: Long) {
-        if (rate > 0 || beat.size > BEATS) return
+        if (rate > 0) return
+        // A jump begins the count anew.
+        if (beat.isNotEmpty() && abs(at - beat.last()) > 200_000) beat.clear()
         beat.add(at)
         if (beat.size <= BEATS) return
         val exact = (beat.size - 1) * 1_000_000f / (beat.last() - beat.first())
         val usual = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 47.952f, 48f, 50f, 59.94f, 60f, 100f, 119.88f, 120f).minBy { abs(it - exact) }
-        if (abs(usual - exact) / usual < 0.004f) match(usual)
+        // A picture that was left out spoils the count. Then the next ones are counted.
+        if (abs(usual - exact) / usual < 0.004f) match(usual) else beat.clear()
     }
 
     /** Lets the screen run at the rate of the film, or a multiple of it. Otherwise 24 pictures a second on a
@@ -246,7 +249,6 @@ class PlayerActivity : Activity() {
             setFractionalTextSize(0.058f)
             setBottomPaddingFraction(0.06f)
         }
-        frame.addView(captions, MATCH_PARENT, MATCH_PARENT)
         name = label("", 24f, face = Look.medium)
         time = label("0:00", 16f)
         whole = label("", 16f, Look.SOFT)
@@ -268,6 +270,7 @@ class PlayerActivity : Activity() {
             visibility = View.GONE
         }
         frame.addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        frame.addView(captions, MATCH_PARENT, MATCH_PARENT)
         note = label("", 18f, lines = 4).apply {
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(14), dp(24), dp(14))
@@ -384,7 +387,7 @@ class PlayerActivity : Activity() {
         }
         head("Picture")
         val v = video
-        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}, ${"%.3f".format(Locale.US, rate)} a second" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead").joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
+        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}" + if (rate > 0) ", ${"%.3f".format(Locale.US, rate).trimEnd('0').trimEnd('.')} pictures a second" else "" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead").joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
         val scroll = ScrollView(this).apply {
             setPadding(dp(26), dp(20), dp(26), dp(26))
             clipToPadding = false

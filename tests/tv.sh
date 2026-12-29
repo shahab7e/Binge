@@ -14,8 +14,8 @@ key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
 colour() { convert "$out/$1.png" -format "%[fx:int(255*p{$2,$3}.r)] %[fx:int(255*p{$2,$3}.g)] %[fx:int(255*p{$2,$3}.b)]" info:; }
 near() { local a=($1) b=($2) i d; for i in 0 1 2; do d=$((a[i] - b[i])); [ ${d#-} -le "$3" ] || return 1; done; }
 
-# The clip is 25 166 55. The decoder of the emulator reads HD colours with the matrix of SD, which gives this.
-GREEN="36 188 58"
+# The clip is 25 166 55. The decoder of the emulator shows HD colours like those of SD and a little brighter, which gives this.
+GREEN="54 197 75"
 lib=/tmp/films; rm -rf $lib; mkdir -p "$lib/Tide House/Season 1"
 ffmpeg -loglevel error -y -stream_loop 11 -i "$clips/bars.mkv" -map 0:v -map 0:a -c copy "$lib/Lantern Road (2015) 1080p.mkv"
 cp "$clips/hdr.mkv" "$lib/Harbour (2017) 2160p HDR.mkv"
@@ -32,6 +32,7 @@ shot first
 key DPAD_CENTER
 until_seen "Easier with your phone" && ok "Settings opens" || bad "Settings opens"
 shot settings
+convert "$out/settings.png" -crop 900x500+60+150 +repage "$out/square.png"; found=$(zbarimg -q --raw "$out/square.png" 2>/dev/null); [[ $found == http://*/#[0-9]* ]] && ok "a phone can read the square: ${found%#*}" || bad "a phone can read the square: $found"
 code=$(grep -oE 'code [0-9]{6} port [0-9]+' "$out/w.xml" | head -1); port=${code##* }; code=$(echo "$code" | cut -d' ' -f2)
 adb forward tcp:9111 tcp:"$port" > /dev/null
 send() { curl -s -m 60 --data-urlencode "code=$1" --data-urlencode "folder=$2" --data-urlencode "user=$3" --data-urlencode "password=$4" http://127.0.0.1:9111/ | grep -oE 'class=said>[^<]*' | cut -d'>' -f2; }
@@ -69,9 +70,15 @@ adb shell input keyevent --longpress DPAD_RIGHT; key DPAD_RIGHT; sleep 3
 key DPAD_UP; until_seen "Subtitles" 6 && ok "the panel for sound and subtitles opens" || bad "the panel opens"
 shot panel; key BACK
 sleep 11; adb logcat -d -s BingePlayer | grep -oE "film [0-9.]+, screen.*" | tail -1 | sed "s/^/      /"; adb logcat -d -s BingePlayer | grep -q "rate 24.0" && ok "the rate of the film is known" || bad "the rate of the film is known"; adb logcat -d -s BingePlayer | grep " dropped " | tail -2 | sed 's/.*: at/      at/'
-key BACK BACK; sleep 2
-until_seen "Resume" 8 || until_seen "Play" 3 && ok "Back leads to the page of the film" || bad "Back leads to the page of the film"
+sleep 4; key BACK; sleep 2
+{ until_seen "Mark as watched" 10; } && ok "Back leads to the page of the film" || bad "Back leads to the page of the film"
+grep -qF "Resume" "$out/w.xml" && ok "and the place is remembered" || bad "and the place is remembered"
+shot title2
 key BACK; sleep 2; until_seen "New films" 8 && ok "and to Home" || bad "and to Home"
+grep -qF "Continue watching" "$out/w.xml" && ok "with Continue watching" || bad "with Continue watching"
+shot home3
+key DPAD_DOWN DPAD_DOWN DPAD_CENTER; until_seen "Episode 2" 8 && ok "a series shows its episodes" || bad "a series shows its episodes"
+shot series; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
 adb shell dumpsys gfxinfo $app | grep -E "Total frames|Janky frames:|90th|99th" | sed 's/^/      /'
 adb logcat -d -s AndroidRuntime:E | grep -A12 "FATAL" | head -40

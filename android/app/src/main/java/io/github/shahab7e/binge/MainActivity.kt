@@ -416,8 +416,13 @@ class MainActivity : Activity() {
             body.put(label("Settings", 34f, face = Look.bold))
             phone?.address?.let {
                 body.put(label("Easier with your phone", 18f, face = Look.medium), gap = 24)
-                body.put(label("On the same Wi-Fi, open this address and enter the code. There you can type or paste everything.", 14.5f, Look.SOFT, lines = 2), dp(640), gap = 6)
-                body.put(line(label(it, 24f, Look.GILT, Look.bold), label("Code  ${phone.code}", 24f, Look.INK, Look.bold).apply { contentDescription = "code ${phone.code} port ${phone.port}" }, gap = 36), gap = 12)
+                val words = column(
+                    label("Point its camera at the square, then paste your key and your server there. The phone has to be on the same Wi-Fi.", 14.5f, Look.SOFT, lines = 3).apply { maxWidth = dp(430) },
+                    label("Or open  $it", 17f, Look.GILT, Look.medium),
+                    label("Code  ${phone.code}", 17f, Look.INK, Look.medium).apply { contentDescription = "code ${phone.code} port ${phone.port}" }, gap = 10,
+                )
+                val square = ImageView(this@MainActivity).apply { setImageBitmap(phone.square(dp(150))); outlineProvider = Look.round(dp(10).toFloat()); clipToOutline = true }
+                body.put(line().apply { put(square, dp(150), dp(150)); put(words, gap = 26) }, gap = 14)
             }
             body.put(label("Folders", 18f, face = Look.medium), gap = 30)
             body.put(places, gap = 4)

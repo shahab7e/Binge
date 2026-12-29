@@ -57,5 +57,6 @@ dependencies {
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("com.hierynomus:smbj:0.14.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.slf4j:slf4j-nop:2.0.17")
 }

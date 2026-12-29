@@ -17,6 +17,12 @@ class PhoneSetup(private val given: (Map<String, String>) -> String?) {
     val code: String = "%06d".format(SecureRandom().nextInt(1_000_000))
     val address: String? = home()?.let { "http://$it:${door.localPort}" }
     val port get() = door.localPort
+    /** The address with the code behind "#", a part that browsers keep to themselves. */
+    fun square(size: Int): android.graphics.Bitmap? = address?.let {
+        val bits = com.google.zxing.qrcode.QRCodeWriter().encode("$it/#$code", com.google.zxing.BarcodeFormat.QR_CODE, size, size, mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
+        val dots = IntArray(bits.width * bits.height) { i -> if (bits[i % bits.width, i / bits.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+        android.graphics.Bitmap.createBitmap(dots, bits.width, bits.height, android.graphics.Bitmap.Config.RGB_565)
+    }
     private var wrong = 0
 
     init {
@@ -66,6 +72,6 @@ class PhoneSetup(private val given: (Map<String, String>) -> String?) {
 <form method=post autocomplete=off><label>Code shown on the TV</label><input name=code inputmode=numeric required maxlength=6>
 <h2>A folder on your PC or NAS</h2><label>Folder</label><input name=folder placeholder="\\192.168.1.20\films" autocapitalize=off><label>User name</label><input name=user autocapitalize=off><label>Password</label><input name=password type=password>
 <h2>Posters</h2><p>A free TMDB key, from <a href="https://www.themoviedb.org/settings/api">themoviedb.org</a>.</p><label>TMDB key or token</label><input name=tmdb type=password autocapitalize=off>
-<button>Send to the TV</button></form></html>"""
+<button>Send to the TV</button></form><script>var c=location.hash.slice(1);if(/^[0-9]{6}${'$'}/.test(c))document.querySelector("[name=code]").value=c</script></html>"""
     }
 }
