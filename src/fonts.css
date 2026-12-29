@@ -1,0 +1,21 @@
+/* The bundled subtitle fonts, so the sample in Settings shows the real face. */
+@font-face { font-family: Vazirmatn; font-weight: 300; src: url("/fonts/Vazirmatn-Light.ttf"); }
+@font-face { font-family: Vazirmatn; font-weight: 400; src: url("/fonts/Vazirmatn-Regular.ttf"); }
+@font-face { font-family: Vazirmatn; font-weight: 500; src: url("/fonts/Vazirmatn-Medium.ttf"); }
+@font-face { font-family: Vazirmatn; font-weight: 600; src: url("/fonts/Vazirmatn-SemiBold.ttf"); }
+@font-face { font-family: Vazirmatn; font-weight: 700; src: url("/fonts/Vazirmatn-Bold.ttf"); }
+@font-face { font-family: Vazirmatn; font-weight: 900; src: url("/fonts/Vazirmatn-Black.ttf"); }
+@font-face { font-family: Sahel; font-weight: 300; src: url("/fonts/Sahel-Light.ttf"); }
+@font-face { font-family: Sahel; font-weight: 400; src: url("/fonts/Sahel.ttf"); }
+@font-face { font-family: Sahel; font-weight: 600; src: url("/fonts/Sahel-SemiBold.ttf"); }
+@font-face { font-family: Sahel; font-weight: 700; src: url("/fonts/Sahel-Bold.ttf"); }
+@font-face { font-family: Sahel; font-weight: 900; src: url("/fonts/Sahel-Black.ttf"); }
+@font-face { font-family: Shabnam; font-weight: 300; src: url("/fonts/Shabnam-Light.ttf"); }
+@font-face { font-family: Shabnam; font-weight: 400; src: url("/fonts/Shabnam.ttf"); }
+@font-face { font-family: Shabnam; font-weight: 500; src: url("/fonts/Shabnam-Medium.ttf"); }
+@font-face { font-family: Shabnam; font-weight: 700; src: url("/fonts/Shabnam-Bold.ttf"); }
+@font-face { font-family: Samim; font-weight: 400; src: url("/fonts/Samim.ttf"); }
+@font-face { font-family: Samim; font-weight: 500; src: url("/fonts/Samim-Medium.ttf"); }
+@font-face { font-family: Samim; font-weight: 700; src: url("/fonts/Samim-Bold.ttf"); }
+@font-face { font-family: Parastoo; font-weight: 400; src: url("/fonts/Parastoo.ttf"); }
+@font-face { font-family: Parastoo; font-weight: 700; src: url("/fonts/Parastoo-Bold.ttf"); }

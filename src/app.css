@@ -1,0 +1,118 @@
+/* The room takes its tint from the picture on show: hue and chroma change,
+   lightness is fixed per role, so text stays readable for every film.
+   Registered properties let the browser fade between two films. */
+@property --h { syntax: "<number>"; inherits: true; initial-value: 250; }
+@property --c { syntax: "<number>"; inherits: true; initial-value: 0.05; }
+
+:root, .toned {
+  --ground: oklch(0.172 calc(var(--c) * 0.4) var(--h));
+  --band: oklch(0.232 calc(var(--c) * 0.46) var(--h));
+  --band-2: oklch(0.296 calc(var(--c) * 0.5) var(--h));
+  --band-3: oklch(0.372 calc(var(--c) * 0.55) var(--h));
+  --ink: oklch(0.98 0.004 var(--h));
+  --ink-2: oklch(0.79 calc(var(--c) * 0.22) var(--h));
+}
+:root {
+  --paper: oklch(0.955 0.028 88);
+  --on-paper: oklch(0.21 0.02 88);
+  --gilt: oklch(0.86 0.105 84);
+  --warn: oklch(0.83 0.11 62);
+  --text: "Readex Pro Variable", "Segoe UI", sans-serif;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --rail: 224px;
+  --edge: 44px;
+  --radius: 12px;
+  font: 350 15px/1.5 var(--text);
+  color: var(--ink);
+  color-scheme: dark;
+}
+:root.slim { --rail: 76px; }
+* { box-sizing: border-box; }
+/* Transparent on purpose: during playback the video shows through from a native
+   window underneath. Every other screen paints its own ground. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+#app { height: 100%; }
+
+h1, h2, h3, p, figure, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3 { font-weight: 640; line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; }
+h2 { font-size: 21px; font-weight: 580; letter-spacing: -0.012em; }
+/* Joined scripts break when letters are pushed together. */
+[dir="auto"]:dir(rtl) { letter-spacing: 0; }
+img { display: block; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
+button:disabled { cursor: default; opacity: 0.45; }
+/* The browser would add an eye that shows the PIN or the key in plain letters. */
+input::-ms-reveal { display: none; }
+main:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--gilt); outline-offset: 3px; border-radius: 6px; }
+::selection { background: var(--gilt); color: var(--on-paper); }
+input { caret-color: var(--gilt); }
+time, .figures { font-variant-numeric: tabular-nums; }
+
+.page { padding: 74px var(--edge) 72px; }
+.page > h1, .page .top h1 { font-size: 40px; }
+.scroll { overflow-y: auto; scrollbar-gutter: stable; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: var(--band-3); border: 4px solid transparent; background-clip: padding-box; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--ink-2); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 17px;
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--band-3) 78%, transparent);
+  font-weight: 450;
+  white-space: nowrap;
+  transition: background-color 160ms var(--ease), transform 160ms var(--ease);
+}
+.btn:hover:not(:disabled) { background: var(--band-3); }
+.btn:active:not(:disabled) { transform: scale(0.975); }
+.btn.main { min-height: 50px; padding: 0 26px 0 22px; background: var(--paper); color: var(--on-paper); font-size: 16px; font-weight: 580; }
+.btn.main:hover:not(:disabled) { background: oklch(1 0 0); }
+.btn.quiet { background: transparent; }
+.btn.quiet:hover:not(:disabled), .btn.quiet[aria-pressed="true"], .btn.quiet[aria-expanded="true"] { background: color-mix(in oklab, var(--ink) 13%, transparent); }
+.btn.icon { padding: 0; width: 42px; }
+/* A few choices side by side, one of them taken. */
+.segments { display: flex; flex-wrap: wrap; gap: 4px; }
+.segments button { padding: 7px 12px; border-radius: 9px; font-variant-numeric: tabular-nums; }
+.segments button:hover { background: color-mix(in oklab, var(--ink) 13%, transparent); }
+.segments [aria-pressed="true"], .segments [aria-pressed="true"]:hover { background: var(--paper); color: var(--on-paper); }
+.field {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--band-3);
+  border-radius: var(--radius);
+  background: var(--band);
+}
+.field::placeholder { color: var(--ink-2); }
+.field:focus-visible { outline-offset: 0; border-radius: var(--radius); }
+input[type="range"] { appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--gilt) var(--fill), color-mix(in oklab, var(--ink) 24%, transparent) var(--fill)); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--ink); }
+/* Facts about a file that are true or not: 4K, HDR. */
+.tag { padding: 1px 7px; border-radius: 5px; background: color-mix(in oklab, var(--ink) 15%, transparent); color: var(--ink); font-size: 0.82em; font-weight: 520; }
+.note { color: var(--ink-2); max-width: 66ch; }
+.problem { color: var(--warn); }
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 28px 20px; }
+.wide-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 28px 20px; }
+
+@media (min-width: 1880px) {
+  :root { font-size: 17px; --edge: 60px; --rail: 262px; }
+  :root.slim { --rail: 84px; }
+  h2 { font-size: 25px; }
+  .page > h1, .page .top h1 { font-size: 50px; }
+  .btn { min-height: 46px; }
+  .btn.icon { width: 46px; }
+  .btn.main { min-height: 56px; font-size: 18px; }
+  .wall { grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); gap: 36px 26px; }
+  .wide-wall { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 34px 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}
