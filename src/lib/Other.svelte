@@ -10,15 +10,22 @@
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const map = new Map();
     for (const card of main.other) {
-      if (!words.every((w) => `${card.title} ${card.folder ?? ""}`.toLowerCase().includes(w))) continue;
+      if (!words.every((w) => `${card.title} ${card.folder?.replaceAll("\\", " ") ?? ""}`.toLowerCase().includes(w))) continue;
       // Two library folders may each have a folder of the same name.
       const id = card.folder === null ? "" : `${card.root}|${card.folder}`;
       map.set(id, [...(map.get(id) ?? []), card]);
     }
     return [...map]
       .map(([id, cards]) => ({ id, folder: cards[0].folder, cards: cards.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })) }))
-      .toSorted((a, b) => (a.folder === null) - (b.folder === null) || a.folder.localeCompare(b.folder));
+      .toSorted((a, b) => (a.folder === null) - (b.folder === null) || byPath(a.folder, b.folder));
   });
+  /** A folder before what is inside it, "Part 2" before "Part 10". */
+  function byPath(a, b) {
+    const [x, y] = [a.split("\\"), b.split("\\")];
+    const i = x.findIndex((part, n) => part !== y[n]);
+    if (i < 0) return x.length - y.length;
+    return y[i] === undefined ? 1 : x[i].localeCompare(y[i], undefined, { numeric: true });
+  }
   onMount(() => setRoom(toneOf({ title: "Other videos" })));
 
 </script>
@@ -33,7 +40,7 @@
   {#each groups as { id, folder, cards } (id)}
     <section>
       <header>
-        <h2 dir="auto">{folder ?? "Not in a folder"}</h2><span class="figures count">{cards.length}</span>
+        <h2 dir="auto">{folder?.replaceAll("\\", " / ") ?? "Not in a folder"}</h2><span class="figures count">{cards.length}</span>
       </header>
       <div class="wide-wall">{#each cards as card (card.id)}<WideCard {card} />{/each}</div>
     </section>

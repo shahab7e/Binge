@@ -6,6 +6,7 @@
   import KeyHelp from "./KeyHelp.svelte";
   import SubtitleServices from "./SubtitleServices.svelte";
   import SubtitleStyle from "./SubtitleStyle.svelte";
+  import { lookForUpdate, installUpdate, setAutoUpdate, update } from "./update.svelte.js";
   import { main, prefs, setHideSpoilers, setRoom, toneOf } from "./app.svelte.js";
 
   let hasKey = $state(null);
@@ -117,6 +118,33 @@
   </section>
 
   <section>
+    <h2>Updates</h2>
+    <div class="updates">
+      <p>This is Binge {update.version}.</p>
+      {#if update.on}
+        <label class="check">
+          <input type="checkbox" checked={update.auto} onchange={(e) => setAutoUpdate(e.currentTarget.checked)} />
+          <span>Look for new versions<small>Binge asks GitHub when it starts and fetches a new version in the background. Nothing is installed until you say so.</small></span>
+        </label>
+        <div class="actions">
+          <button class="btn" disabled={update.busy} onclick={lookForUpdate}>{update.busy ? "Looking" : "Check now"}</button>
+          {#if update.found?.installable}
+            <button class="btn" onclick={installUpdate}>Restart and update to {update.found.version}</button>
+          {:else if update.found}
+            <button class="btn" onclick={() => invoke("open_link", { name: "releases" })}>Get {update.found.version} from GitHub</button>
+          {/if}
+        </div>
+        {#if update.asked && !update.found && !update.busy && !update.error}
+          <p class="note" role="status">This is the newest version.</p>
+        {/if}
+        {#if update.error}<p class="problem" role="alert">{update.error}</p>{/if}
+      {:else}
+        <p class="note">This build cannot update itself yet.</p>
+      {/if}
+    </div>
+  </section>
+
+  <section>
     <h2>Keyboard</h2>
     <dl>{#each KEYS as [keys, what] (keys)}<dt>{keys}</dt><dd>{what}</dd>{/each}</dl>
   </section>
@@ -132,6 +160,8 @@
   form { display: flex; gap: 8px; }
   .check { display: grid; grid-template-columns: 20px 1fr; gap: 14px; cursor: pointer; }
   .check input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--paper); }
+  .updates { display: grid; justify-items: start; gap: 16px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   small { display: block; color: var(--ink-2); max-width: 62ch; }
   form .field { width: min(380px, 100%); }
   dl { display: grid; grid-template-columns: 110px 1fr; gap: 9px 20px; }

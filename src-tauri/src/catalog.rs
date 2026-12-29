@@ -36,7 +36,7 @@ pub struct Card {
     pub hdr: Option<String>,
     pub files: i64,
     pub unwatched: i64,
-    /// The library folder it came from, and the folder inside that, if any.
+    /// The library folder it came from, and the folders inside that, if any.
     pub root: Option<String>,
     /// One of its files.
     pub path: String,
@@ -70,7 +70,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
     let best: i64 = r.get("best")?;
     let root: Option<String> = r.get("root")?;
     let path: String = r.get("path")?;
-    let folder = root.as_deref().and_then(|root| first_folder(&path, root));
+    let folder = root.as_deref().and_then(|root| folders_below(&path, root));
     Ok(Card {
         id: r.get("id")?,
         kind: r.get("kind")?,
@@ -98,11 +98,17 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
     })
 }
 
-fn first_folder(path: &str, root: &str) -> Option<String> {
+/// The folders between the library folder and the video, as "Course\\Part 1".
+/// The inside of a disc folder is not one of them.
+fn folders_below(path: &str, root: &str) -> Option<String> {
     let below = std::path::Path::new(path).strip_prefix(root).ok()?;
-    let mut parts = below.components();
-    let first = parts.next()?;
-    parts.next().map(|_| first.as_os_str().to_string_lossy().into_owned())
+    let folders: Vec<String> = below
+        .parent()?
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .take_while(|part| !part.eq_ignore_ascii_case("BDMV"))
+        .collect();
+    (!folders.is_empty()).then(|| folders.join("\\"))
 }
 
 #[derive(Debug, Serialize)]
@@ -386,8 +392,9 @@ mod tests {
     fn folders_are_named_below_the_library_folder() {
         let (root, separator) = if cfg!(windows) { ("X:\\lib", "\\") } else { ("/lib", "/") };
         let file = |parts: &[&str]| [&[root], parts].concat().join(separator);
-        assert_eq!(first_folder(&file(&["Course", "Part 1", "a.mp4"]), root).as_deref(), Some("Course"));
-        assert_eq!(first_folder(&file(&["a.mp4"]), root), None);
+        assert_eq!(folders_below(&file(&["Course", "Part 1", "a.mp4"]), root).as_deref(), Some("Course\\Part 1"));
+        assert_eq!(folders_below(&file(&["Disc", "BDMV", "STREAM", "a.m2ts"]), root).as_deref(), Some("Disc"));
+        assert_eq!(folders_below(&file(&["a.mp4"]), root), None);
     }
 
     #[test]

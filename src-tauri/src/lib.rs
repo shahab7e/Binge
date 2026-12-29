@@ -13,6 +13,7 @@ mod online_subs;
 mod secrets;
 mod shots;
 mod subtitles;
+mod update;
 #[cfg(windows)]
 mod video_window;
 #[cfg(target_os = "linux")]
@@ -493,7 +494,12 @@ pub fn run() {
             }
         }));
     }
+    #[cfg(windows)]
+    {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
     builder
+        .manage(update::Waiting::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             player_command,
@@ -503,6 +509,9 @@ pub fn run() {
             player_warm,
             links::open_link,
             links::default_player,
+            update::update_about,
+            update::update_fetch,
+            update::update_install,
             player_stats,
             startup_file,
             subtitle_style,

@@ -18,7 +18,17 @@ jobs:
         with: { workspaces: src-tauri }
       - run: npm ci
       - run: powershell -ExecutionPolicy Bypass -File tools\get-libmpv.ps1
-      - run: npx tauri build --bundles nsis
+      # A run by hand with the signing key in the repository's secrets also signs the
+      # setup, so that installed copies can update themselves from the release.
+      - name: Build
+        shell: powershell
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) { npx tauri build --bundles nsis --config tools\updater.conf.json }
+          else { npx tauri build --bundles nsis }
+          exit $LASTEXITCODE
       - run: cargo test --release --lib
         working-directory: src-tauri
       - name: Install, open a video, remove
@@ -38,6 +48,10 @@ jobs:
           Copy-Item public\fonts portable\fonts -Recurse
           Copy-Item LICENSE, THIRD-PARTY.md portable
           7z a -tzip -mx9 ready\Binge-windows.zip .\portable\* | Out-Null
+          if (Test-Path "$((Get-ChildItem src-tauri\target\release\bundle\nsis\*setup.exe)[0].FullName).sig") {
+            $version = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+            & .\tools\latest-json.ps1 -Setup (Get-ChildItem src-tauri\target\release\bundle\nsis\*setup.exe)[0].FullName -Url "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$version/Binge-setup.exe" -Out ready\latest.json
+          }
           Get-FileHash ready\* | Format-List
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: ready, retention-days: 14 }

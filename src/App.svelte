@@ -12,7 +12,9 @@
   import Settings from "./lib/Settings.svelte";
   import Support from "./lib/Support.svelte";
   import Title from "./lib/Title.svelte";
+  import UpdateNotice from "./lib/UpdateNotice.svelte";
   import WindowButtons from "./lib/WindowButtons.svelte";
+  import { startUpdates } from "./lib/update.svelte.js";
   import { isBrowserShortcut, keyOf } from "./lib/keys.js";
   import { goBack, goTop, main, nav, play, playing, room, start } from "./lib/app.svelte.js";
 
@@ -32,6 +34,7 @@
     await start(file);
     decided = true;
     if (!file) invoke("player_warm");
+    startUpdates();
     // Opened from the file manager while Binge is running already.
     listen("open-file", ({ payload }) => play(payload, null, { alone: playing.now?.alone }));
   });
@@ -149,6 +152,7 @@
     </nav>
 
     <div class="window"><WindowButtons /></div>
+    <UpdateNotice />
   {/if}
 </div>
 

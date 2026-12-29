@@ -7,6 +7,7 @@ const PAGES: &[(&str, &str)] = &[
     ("opensubtitles", "https://www.opensubtitles.com/en/consumers"),
     ("source", "https://github.com/shahab7e/Binge"),
     ("issues", "https://github.com/shahab7e/Binge/issues"),
+    ("releases", "https://github.com/shahab7e/Binge/releases/latest"),
 ];
 
 #[tauri::command(async)]
