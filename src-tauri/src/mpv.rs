@@ -75,7 +75,7 @@ impl Api {
     fn load(path: &Path) -> Result<Self, String> {
         unsafe {
             let lib = Library::new(path)
-                .map_err(|e| format!("could not load {}: {e}", path.display()))?;
+                .map_err(|e| format!("could not load {}: {}", path.display(), std::error::Error::source(&e).map_or(e.to_string(), |why| why.to_string())))?;
             macro_rules! sym {
                 ($name:literal) => {
                     *lib.get(concat!($name, "\0").as_bytes())

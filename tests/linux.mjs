@@ -68,7 +68,7 @@ let moved = 0;
 const wake = async () => { const at = windowAt(); execFileSync("xdotool", ["mousemove", String(at.x + 300 + (moved = 40 - moved)), String(at.y + 250)]); await sleep(500); };
 
 let failed = 0;
-const check = async (what, test) => { try { const r = await test(); if (r === false) throw new Error("not so"); console.log(`ok    ${what}${typeof r === "string" ? `: ${r}` : ""}`); } catch (e) { failed++; console.log(`FAIL  ${what}: ${e.message}`); } };
+const check = async (what, test) => { const begun = Date.now(); const took = () => ` (${((Date.now() - begun) / 1000).toFixed(1)} s)`; try { const r = await test(); if (r === false) throw new Error("not so"); console.log(`ok    ${what}${typeof r === "string" ? `: ${r}` : ""}${took()}`); } catch (e) { failed++; console.log(`FAIL  ${what}: ${e.message}${took()}`); } };
 const same = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} instead of ${JSON.stringify(b)}`); };
 
 await open();
