@@ -3,22 +3,23 @@
   Binge
 </h1>
 
-<p align="center"><b>The film and series player Windows deserves.</b><br>
+<p align="center"><b>The film and series player Windows and Linux deserve.</b><br>
 Point it at your folders. It finds the posters, remembers where you stopped, and plays everything, up to 4K HDR.<br>
 Free, open source, written in Rust.</p>
 
 <p align="center">
   <a href="https://github.com/shahab7e/Binge/releases/latest"><img src="https://img.shields.io/github/v/release/shahab7e/Binge?style=flat-square&color=black&label=download" alt="Download the latest version"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-black?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Linux-deb%20%7C%20rpm%20%7C%20AppImage-black?style=flat-square&logo=linux&logoColor=white" alt="Linux: deb, rpm and AppImage">
   <img src="https://img.shields.io/badge/made%20with-Rust-black?style=flat-square&logo=rust" alt="Made with Rust">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/shahab7e/Binge?style=flat-square&color=black" alt="GPL-3.0"></a>
 </p>
 
-<p align="center" dir="rtl">پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز، رایگان و متن‌باز · <a href="#فارسی">راهنمای فارسی</a></p>
+<p align="center" dir="rtl">پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز و لینوکس، رایگان و متن‌باز · <a href="#فارسی">راهنمای فارسی</a></p>
 
 <p align="center"><img src="docs/demo.gif" width="860" alt="Binge: resting on a film changes the whole room, then films, a series and its episodes"></p>
 
-Your films deserve better than a folder full of `Movie.2160p.BluRay.x265-GROUP.mkv`. On a Mac you would use Infuse. On Windows you had a choice between a great player with no library and a great library that needs a server. **Binge is one small app that is both.**
+Your films deserve better than a folder full of `Movie.2160p.BluRay.x265-GROUP.mkv`. On a Mac you would use Infuse. On Windows and Linux you had a choice between a great player with no library and a great library that needs a server. **Binge is one small app that is both.**
 
 ## Why you'll like it
 
@@ -39,6 +40,8 @@ Your films deserve better than a folder full of `Movie.2160p.BluRay.x265-GROUP.m
 
 ## Get it
 
+### Windows
+
 1. Download **`Binge-setup.exe`** from [Releases](https://github.com/shahab7e/Binge/releases/latest) and run it. It needs no administrator.
 2. Open Binge and add the folders your videos are in. Local drives, USB drives and network shares (`\\nas\films`) all work.
 3. For posters, paste a free TMDB key in **Settings**. Press the little **?** beside it: it walks you through it in two minutes.
@@ -48,6 +51,18 @@ Windows 10 or 11, 64-bit. Rather not install anything? Take `Binge-windows.zip`,
 **Double-click a video and it just plays.** Setup adds Binge to *Open with* and leaves your usual player alone. If you want Binge to open all your videos, go to *Settings → Opening videos*. A video opened that way starts straight in the player, in about half a second.<sup>1</sup>
 
 > **"Windows protected your PC"?** The app isn't code-signed, because certificates cost money. Click *More info → Run anyway*, or build it yourself from the source below.
+
+### Linux
+
+| System | File | How |
+|---|---|---|
+| Ubuntu 24.04+, Debian 13+, Mint 22+ | `Binge-linux-amd64.deb` | `sudo apt install ./Binge-linux-amd64.deb` |
+| Fedora | `Binge-linux-x86_64.rpm` | `sudo dnf install ./Binge-linux-x86_64.rpm` |
+| Others from 2024 on | `Binge-linux-x86_64.AppImage` | `chmod +x` it and run it |
+
+The packages use the libmpv of your system, so they are small. Binge appears under *Open with* there too, and `binge film.mkv` works in a terminal. X11 and Wayland both work.
+
+> **New, and honest about it.** The Linux version was tested on Ubuntu, Debian and Fedora, on machines without a graphics card. Decoding on Intel, AMD and NVIDIA cards has not been tried by us yet, and HDR films are tone-mapped, not sent to the screen as HDR. If the window stays empty on NVIDIA, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. [Tell us](https://github.com/shahab7e/Binge/issues) how it goes.
 
 ### Which keys, and why?
 
@@ -59,13 +74,13 @@ Binge has no server of its own, so it asks these services with a key that belong
 | **SubDL** | Subtitles, many in Persian | [subdl.com](https://subdl.com) |
 | **OpenSubtitles** | More subtitles, matched to your exact file | [opensubtitles.com](https://www.opensubtitles.com/en/consumers) |
 
-Keys are kept in Windows Credential Manager. Only titles, years and episode numbers are sent, plus a fingerprint of the file to OpenSubtitles.
+Keys are kept in Windows Credential Manager, or on Linux in the keyring of your desktop (GNOME Keyring, KWallet or KeePassXC). Only titles, years and episode numbers are sent, plus a fingerprint of the file to OpenSubtitles.
 
 ## How it compares
 
 | | Binge | VLC | mpv | Plex / Jellyfin | Infuse |
 |---|---|---|---|---|---|
-| Runs on Windows | ✅ | ✅ | ✅ | ✅ | ❌ Apple only |
+| Runs on Windows and Linux | ✅ | ✅ | ✅ | ✅ | ❌ Apple only |
 | Library with posters and cast | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Works without a server | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Subtitle search while watching | ✅ | with its VLsub extension | with a script | ✅ | ✅ |
@@ -88,7 +103,7 @@ Shortcuts go by the place of the key, so they work with a Persian or any other l
 
 ## Good to know
 
-- **HDR:** HDR films are tone-mapped on normal screens. Output to an HDR screen is built in, but has not been tried on many displays yet. Please [tell us](https://github.com/shahab7e/Binge/issues) how yours does.
+- **HDR:** HDR films are tone-mapped on normal screens. On Windows, output to an HDR screen is built in, but has not been tried on many displays yet. Please [tell us](https://github.com/shahab7e/Binge/issues) how yours does.
 - **Not there yet:** Plex, Jellyfin and Emby as sources, playlists, skip intro, a mini player, DVD `VIDEO_TS` folders. Ideas and pull requests are welcome.
 
 <details>
@@ -112,7 +127,9 @@ The script fetches libmpv and checks it against a SHA-256 hash. The setup file i
 | `src` | The interface, in Svelte 5 |
 | `src-tauri/src/naming.rs` | How a file name becomes a title. If yours is read wrongly, this is the place |
 
-`cargo test --lib` in `src-tauri` runs the tests. How it is put together: Tauri 2 shows the interface in a transparent WebView2 over a native window that libmpv draws into, so the controls float over a real video surface instead of an HTML `<video>`.
+`cargo test --lib` in `src-tauri` runs the tests. On Linux you need `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev` and `libmpv2`, no script, and `npx tauri build`. [linux.yml](.github/workflows/linux.yml) has every step.
+
+How it is put together: Tauri 2 shows the interface in a transparent WebView2 over a native window that libmpv draws into, so the controls float over a real video surface instead of an HTML `<video>`. On Linux a transparent WebKitGTK view lies over a `GtkGLArea` that libmpv renders into.
 
 </details>
 
@@ -142,7 +159,7 @@ This product uses the TMDB API but is not endorsed or certified by TMDB. Binge i
 
 ## فارسی
 
-**Binge** پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز است؛ رایگان، متن‌باز و نوشته‌شده با Rust. پوشه‌های فیلمتان را نشانش می‌دهید و خودش پوستر، خلاصه، بازیگران و نام قسمت‌ها را پیدا می‌کند، یادش می‌ماند کجا مانده‌اید و تقریباً هر فایلی را، تا 4K و HDR، پخش می‌کند.
+**Binge** پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز و لینوکس است؛ رایگان، متن‌باز و نوشته‌شده با Rust. پوشه‌های فیلمتان را نشانش می‌دهید و خودش پوستر، خلاصه، بازیگران و نام قسمت‌ها را پیدا می‌کند، یادش می‌ماند کجا مانده‌اید و تقریباً هر فایلی را، تا 4K و HDR، پخش می‌کند.
 
 - **سریع:** فیلم تقریباً بی‌درنگ باز می‌شود و پوشه‌ای با ۳۰۰۰ فایل در کمتر از یک ثانیه خوانده می‌شود.
 - **باکیفیت:** بر پایهٔ mpv، با رمزگشایی روی کارت گرافیک و رنگ‌های وفادار به فایل.
@@ -157,6 +174,8 @@ This product uses the TMDB API but is not endorsed or certified by TMDB. Binge i
 ۳. برای پوسترها، در Settings کلید رایگان TMDB را وارد کنید. علامت **؟** کنار آن قدم‌به‌قدم راهنمایی می‌کند. اگر TMDB باز نشد، DNS دیگری یا فیلترشکن را امتحان کنید.
 
 Binge پس از نصب در «Open with» ویندوز می‌آید و پخش‌کنندهٔ فعلی شما را عوض نمی‌کند. اگر خواستید همهٔ ویدیوها با Binge باز شوند، در Settings بخش Opening videos را ببینید.
+
+**لینوکس:** برای اوبونتو ۲۴.۰۴ و دبیان ۱۳ به بعد فایل `.deb`، برای فدورا فایل `.rpm` و برای بقیه `.AppImage` را از همان صفحه بگیرید. نسخهٔ لینوکس تازه است و هنوز روی کارت‌های گرافیک گوناگون امتحان نشده؛ اگر مشکلی دیدید خبر دهید.
 
 اگر Binge به کارتان آمد، یک ⭐ بزرگ‌ترین کمک است. نشانی‌های حمایت مالی در بخش [Support](#support) آمده است.
 
