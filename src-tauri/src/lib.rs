@@ -388,7 +388,7 @@ fn subtitle_fonts() -> subtitles::Fonts {
 fn startup_file() -> Option<String> {
     std::env::args_os()
         .nth(1)
-        .map(PathBuf::from)
+        .and_then(|file| std::path::absolute(file).ok())
         .filter(|path| path.is_file())
         .map(|path| path.to_string_lossy().into_owned())
 }
@@ -469,6 +469,7 @@ pub fn run() {
             player_why,
             player_warm,
             links::open_link,
+            links::default_player,
             player_stats,
             startup_file,
             subtitle_style,

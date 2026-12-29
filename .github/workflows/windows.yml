@@ -1,0 +1,31 @@
+name: Windows
+on:
+  push:
+    branches: [main, setup]
+    paths-ignore: ["docs/**", "*.md"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      - run: powershell -ExecutionPolicy Bypass -File tools\get-libmpv.ps1
+      - run: npx tauri build --bundles nsis
+      - run: cargo test --release --lib
+        working-directory: src-tauri
+      - name: Install, open a video, remove
+        shell: powershell
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=1280x720:r=24:d=20" -c:v libx264 -pix_fmt yuv420p clip.mkv
+          $setup = (Get-ChildItem src-tauri\target\release\bundle\nsis\*setup.exe)[0].FullName
+          powershell -ExecutionPolicy Bypass -File tests\setup.ps1 -Setup $setup -Clip clip.mkv
+          exit $LASTEXITCODE

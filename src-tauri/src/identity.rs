@@ -4,3 +4,6 @@
 
 /// In front of every entry in Windows Credential Manager.
 pub const VAULT: &str = "Binge";
+
+/// The name the installer registers the app under, `productName` in `tauri.conf.json`.
+pub const PRODUCT: &str = "Binge";

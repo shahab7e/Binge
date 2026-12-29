@@ -17,6 +17,9 @@
     hasKey = await invoke("tmdb_has_key");
   });
 
+  let refused = $state(null);
+  const chooseDefault = () => invoke("default_player").then(() => (refused = null), (e) => (refused = String(e)));
+
   async function save(value) {
     busy = true;
     error = null;
@@ -55,6 +58,15 @@
     <div>
       <p class="note">Films and series are recognised by their names. Your files are only read, never moved, renamed or changed.</p>
       <Folders />
+    </div>
+  </section>
+
+  <section>
+    <h2>Opening videos</h2>
+    <div>
+      <p class="note">Make Binge the app that opens when you double-click a video. Windows shows its own page for this: press <b>Set default</b> there, or pick single file types.</p>
+      <button class="btn" onclick={chooseDefault}>Choose in Windows Settings</button>
+      {#if refused}<p class="problem" role="alert">{refused}</p>{/if}
     </div>
   </section>
 
