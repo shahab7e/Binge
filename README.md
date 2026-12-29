@@ -39,11 +39,13 @@ Your films deserve better than a folder full of `Movie.2160p.BluRay.x265-GROUP.m
 
 ## Get it
 
-1. Download **`Binge-windows.zip`** from [Releases](https://github.com/shahab7e/Binge/releases/latest) and unzip it anywhere.
-2. Run `Binge.exe` and add the folders your videos are in. Local drives, USB drives and network shares (`\\nas\films`) all work.
+1. Download **`Binge-setup.exe`** from [Releases](https://github.com/shahab7e/Binge/releases/latest) and run it. It needs no administrator.
+2. Open Binge and add the folders your videos are in. Local drives, USB drives and network shares (`\\nas\films`) all work.
 3. For posters, paste a free TMDB key in **Settings**. Press the little **?** beside it: it walks you through it in two minutes.
 
-Windows 10 or 11, 64-bit. Nothing to install.
+Windows 10 or 11, 64-bit. Rather not install anything? Take `Binge-windows.zip`, unzip it anywhere and run `Binge.exe`.
+
+**Double-click a video and it just plays.** Setup adds Binge to *Open with* and leaves your usual player alone. If you want Binge to open all your videos, go to *Settings → Opening videos*. A video opened that way starts straight in the player, in about half a second.<sup>1</sup>
 
 > **"Windows protected your PC"?** The app isn't code-signed, because certificates cost money. Click *More info → Run anyway*, or build it yourself from the source below.
 
@@ -99,10 +101,10 @@ git clone https://github.com/shahab7e/Binge
 cd Binge
 npm install
 powershell -ExecutionPolicy Bypass -File tools\get-libmpv.ps1
-npx tauri build --no-bundle
+npx tauri build --bundles nsis
 ```
 
-The script fetches libmpv and checks it against a SHA-256 hash. The app is then `src-tauri\target\release\binge.exe`; put `libmpv-2.dll` and `public\fonts` (as `fonts`) beside it.
+The script fetches libmpv and checks it against a SHA-256 hash. The setup file is then in `src-tauri\target\release\bundle\nsis`.
 
 | Folder | What it is |
 |---|---|
@@ -132,7 +134,7 @@ QR codes are on the **Support** page inside the app. By the same maker: [Gommage
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Binge is a player for files you already have: it contains no films and does not find any. It is not affiliated with Infuse, Plex, Jellyfin, VLC, mpv or any streaming service.
 
-<sup>1</sup> Measured on one desktop PC with files on a local drive: 0.08 s is the median from Play to the first picture; the first film of each kind takes up to 1.5 s once. Colours were compared on SDR and tone-mapped HDR10 test clips. Yours will differ.
+<sup>1</sup> Measured on one desktop PC with files on a local drive: 0.08 s is the median from Play to the first picture; the first film of each kind takes up to 1.5 s once. Half a second is from starting Binge with a video to its picture; the very first start takes a few seconds. Colours were compared on SDR and tone-mapped HDR10 test clips. Yours will differ.
 
 ---
 
@@ -150,9 +152,11 @@ This product uses the TMDB API but is not endorsed or certified by TMDB. Binge i
 
 ### شروع
 
-۱. فایل `Binge-windows.zip` را از [صفحهٔ دانلود](https://github.com/shahab7e/Binge/releases/latest) بگیرید و باز کنید.<br>
-۲. `Binge.exe` را اجرا کنید و پوشه‌های فیلمتان را بیفزایید.<br>
+۱. فایل `Binge-setup.exe` را از [صفحهٔ دانلود](https://github.com/shahab7e/Binge/releases/latest) بگیرید و نصب کنید. اگر نمی‌خواهید نصب کنید، `Binge-windows.zip` بدون نصب اجرا می‌شود.<br>
+۲. Binge را باز کنید و پوشه‌های فیلمتان را بیفزایید.<br>
 ۳. برای پوسترها، در Settings کلید رایگان TMDB را وارد کنید. علامت **؟** کنار آن قدم‌به‌قدم راهنمایی می‌کند. اگر TMDB باز نشد، DNS دیگری یا فیلترشکن را امتحان کنید.
+
+Binge پس از نصب در «Open with» ویندوز می‌آید و پخش‌کنندهٔ فعلی شما را عوض نمی‌کند. اگر خواستید همهٔ ویدیوها با Binge باز شوند، در Settings بخش Opening videos را ببینید.
 
 اگر Binge به کارتان آمد، یک ⭐ بزرگ‌ترین کمک است. نشانی‌های حمایت مالی در بخش [Support](#support) آمده است.
 

@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env: { RUSTFLAGS: "--remap-path-prefix=/home/runner=home" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,7 +19,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libmpv2 build-essential file rpm xdg-utils patchelf gnome-keyring dbus-x11 fontconfig fonts-dejavu-core
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri }
+        with: { workspaces: src-tauri, cache-on-failure: true }
       - run: npm ci && npm run build
       - name: Unit tests
         run: |
@@ -31,9 +32,8 @@ jobs:
         env:
           NO_STRIP: "true"
         run: |
-          export RUSTFLAGS="--remap-path-prefix=$HOME=home"
           npx tauri build
-          mkdir packages && find src-tauri/target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} packages/ \;
+          mkdir packages && find src-tauri/target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name 'Binge*.AppImage' \) -exec cp {} packages/ \;
           ls -la packages; dpkg -I packages/*.deb; dpkg -c packages/*.deb; dpkg --fsys-tarfile packages/*.deb | tar -xO --wildcards '*.desktop'
       - uses: actions/upload-artifact@v4
         with: { name: packages, path: packages, retention-days: 7 }
@@ -69,7 +69,7 @@ jobs:
         run: dbus-run-session -- bash tests/smoke.sh /usr/bin/binge clips results/deb wayland
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: seen-use, path: "results/**/*.*", retention-days: 7 }
+        with: { name: seen-use, path: "results/**/*.png\nresults/**/*.log", retention-days: 7 }
 
   elsewhere:
     needs: build
@@ -93,11 +93,11 @@ jobs:
         run: |
           if command -v apt-get; then
             apt-get update; export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y --no-install-recommends xvfb openbox imagemagick wmctrl ffmpeg dbus dbus-x11 fonts-dejavu-core libgl1-mesa-dri libegl1 libgles2 libgl1
-            [ "${{ matrix.what }}" = deb ] && apt-get install -y ./packages/*.deb
+            apt-get install -y --no-install-recommends xvfb openbox imagemagick wmctrl sway grim dbus dbus-x11 fonts-dejavu-core libgl1-mesa-dri libegl1 libgles2 libgl1
+            if [ "${{ matrix.what }}" = deb ]; then apt-get install -y ./packages/*.deb; fi
           else
-            dnf install -y xorg-x11-server-Xvfb openbox ImageMagick wmctrl ffmpeg-free dbus-daemon dejavu-sans-fonts mesa-dri-drivers mesa-libEGL mesa-libGL procps-ng
-            [ "${{ matrix.what }}" = rpm ] && dnf install -y ./packages/*.rpm
+            dnf install -y xorg-x11-server-Xvfb openbox ImageMagick wmctrl sway grim dbus-daemon dejavu-sans-fonts mesa-dri-drivers mesa-libEGL mesa-libGL procps-ng
+            if [ "${{ matrix.what }}" = rpm ]; then dnf install -y ./packages/*.rpm; fi
           fi
           echo "program=/usr/bin/binge" >> $GITHUB_ENV
           if [ "${{ matrix.what }}" = AppImage ]; then
@@ -107,6 +107,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: clips, path: clips }
       - run: dbus-run-session -- bash tests/smoke.sh "$program" clips results x11
+      - if: always()
+        run: dbus-run-session -- bash tests/smoke.sh "$program" clips results wayland
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "seen-${{ matrix.what }}-${{ strategy.job-index }}", path: "results/*.*", retention-days: 7 }

@@ -1,6 +1,6 @@
 [package]
 name = "binge"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "A film and series player with a library, for Windows and Linux"
 license = "GPL-3.0-only"
@@ -28,7 +28,7 @@ encoding_rs = "0.8.44"
 tauri-plugin-single-instance = "2.5.5"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Security_Credentials"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Security_Credentials", "Win32_System_Registry"] }
 webview2-com = "0.39.1"
 windows-core = "0.62.2"
 

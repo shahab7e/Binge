@@ -1,5 +1,5 @@
 <script>
-  import { VAULT } from "./system.js";
+  import { VAULT, windows } from "./system.js";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Folders from "./Folders.svelte";
@@ -17,6 +17,10 @@
     setRoom(toneOf({ title: "Settings" }));
     hasKey = await invoke("tmdb_has_key");
   });
+
+  let refused = $state(null);
+  let chosen = $state(false);
+  const chooseDefault = () => invoke("default_player").then(() => ((refused = null), (chosen = true)), (e) => (refused = String(e)));
 
   async function save(value) {
     busy = true;
@@ -56,6 +60,20 @@
     <div>
       <p class="note">Films and series are recognised by their names. Your files are only read, never moved, renamed or changed.</p>
       <Folders />
+    </div>
+  </section>
+
+  <section>
+    <h2>Opening videos</h2>
+    <div>
+      {#if windows}
+        <p class="note">If you like, Binge can open when you double-click a video. Windows has its own page for this choice: press <b>Set default</b> there, or pick single file types. Until then nothing changes.</p>
+        <button class="btn" onclick={chooseDefault}>Choose in Windows Settings</button>
+      {:else}
+        <p class="note">If you like, Binge can open when you double-click a video. Until then nothing changes.</p>
+        <button class="btn" disabled={chosen} onclick={chooseDefault}>{chosen ? "Binge opens your videos now" : "Open videos with Binge"}</button>
+      {/if}
+      {#if refused}<p class="problem" role="alert">{refused}</p>{/if}
     </div>
   </section>
 

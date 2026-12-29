@@ -107,10 +107,16 @@ class Library {
 export const main = new Library();
 
 let lastReload = 0;
-export async function start() {
+let waiting = false; // the library has not been read yet, because a video came first
+/** `file` is a video to begin with. */
+export async function start(file) {
   // The page can be loaded anew while the rest of the app goes on. Then nothing
   // may keep playing behind it.
   await invoke("player_command", { args: ["stop"] }).catch(() => {});
+  if (file) {
+    waiting = true;
+    await play(file, null, { alone: true });
+  }
   await listen("library", ({ payload }) => {
     if (payload.step === "finished") {
       main.progress = null;
@@ -125,21 +131,23 @@ export async function start() {
       main.load();
     }
   });
+  if (waiting) return;
   await main.load();
   main.refresh();
 }
 
 // ---------------------------------------------------------------- playback
-/** null, or { path, title, card, start, keep }. `keep` holds mpv options
-    that go along to the next episode, such as the speed. */
+/** null, or { path, title, card, start, keep, alone }. `keep` holds mpv options
+    that go along to the next episode, such as the speed. `alone`: Binge was started
+    with this video, so Escape closes the window instead of showing the library. */
 export const playing = $state({ now: null });
 let plays = 0;
-export async function play(path, card, { fromStart = false, label = null, keep = [], chosen = {} } = {}) {
+export async function play(path, card, { fromStart = false, label = null, keep = [], chosen = {}, alone = false } = {}) {
   const turn = ++plays;
   const start = fromStart ? 0 : await main.call("library_start_position", { path }).catch(() => 0);
   if (turn !== plays) return; // something else was chosen in the meantime
   if (!playing.now) nav.scroll = scrolledTo();
-  playing.now = { path, title: label ?? card?.title ?? null, card, start, keep, chosen };
+  playing.now = { path, title: label ?? card?.title ?? null, card, start, keep, chosen, alone };
 }
 let resting;
 /** Some time after a film its graphics memory is given back. */
@@ -153,6 +161,8 @@ export async function stopPlaying() {
   // The position is saved as mpv closes the file; read it back after that.
   await new Promise((done) => setTimeout(done, 250));
   await main.load();
+  if (waiting) main.refresh();
+  waiting = false;
 }
 
 // ---------------------------------------------------------------- wording

@@ -12,6 +12,7 @@
   import Stepper from "./Stepper.svelte";
   import SubtitleStyle from "./SubtitleStyle.svelte";
   import VideoPanel from "./VideoPanel.svelte";
+  import WindowButtons from "./WindowButtons.svelte";
   import { carried, FITS, PER_FILE, fitOf, lag, nudgeSpeed } from "./playback.js";
   import { code, main, play, stopPlaying, veiled } from "./app.svelte.js";
   import { keyOf } from "./keys.js";
@@ -283,7 +284,7 @@
       h: () => shift("sub-delay", "Subtitles", 0.1),
       n: () => after && open(after),
       p: () => before && open(before),
-      Escape: () => (menu ? (menu = null) : fullscreen ? toggleFullscreen() : leave()),
+      Escape: () => (menu ? (menu = null) : fullscreen ? toggleFullscreen() : now.alone ? appWindow.close() : leave()),
     };
     const action = actions[keyOf(event)];
     if (!action) return;
@@ -379,6 +380,7 @@
   <header data-tauri-drag-region>
     <button class="btn quiet icon" aria-label="Back to the library" onclick={leave}><ArrowLeft size={21} /></button>
     <h1 dir="auto">{name}</h1>
+    {#if !fullscreen}<div class="window"><WindowButtons /></div>{/if}
   </header>
 
   {#if menu}
@@ -481,7 +483,8 @@
   /* Neutral black here, not the room's tint: a colour cast next to the picture
      would change how the picture itself looks. */
   header .btn { flex: none; }
-  header { inset: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 16px 26px 60px; background: linear-gradient(oklch(0 0 0 / 0.66), transparent); }
+  header { inset: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 16px 156px 60px 26px; background: linear-gradient(oklch(0 0 0 / 0.66), transparent); }
+  .window { position: absolute; top: 0; right: 0; display: flex; }
   h1 { min-width: 0; line-height: 1.55; font-size: 20px; font-weight: 540; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   footer { inset: auto 0 0; padding: 88px 36px 22px; background: linear-gradient(transparent, oklch(0 0 0 / 0.5) 45%, oklch(0 0 0 / 0.84)); }
   .timeline { display: flex; align-items: center; gap: 18px; }

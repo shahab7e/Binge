@@ -196,6 +196,14 @@ impl Mpv {
         }
     }
 
+    /// True for mpv 0.37 and older, as some Linux systems still bring it.
+    #[cfg(target_os = "linux")]
+    pub fn is_older(&self) -> bool {
+        let version = self.get("mpv-version").unwrap_or_default();
+        let mut parts = version.trim_start_matches("mpv").trim_start_matches([' ', 'v']).split('.').map(|n| n.parse::<u32>().ok());
+        matches!((parts.next().flatten(), parts.next().flatten()), (Some(0), Some(minor)) if minor < 38)
+    }
+
     /// Queues a command. Async so a slow network open never blocks the UI thread.
     pub fn command(&self, args: &[String]) -> Result<(), String> {
         let owned: Vec<CString> = args.iter().map(|a| cstr(a)).collect::<Result<_, _>>()?;

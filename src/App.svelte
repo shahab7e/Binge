@@ -2,8 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { ArrowLeft, Clapperboard, Compass, Heart, Layers, Minus, PanelLeft, Search as SearchIcon, Settings as Gear, Shapes, Square, Tv, X } from "@lucide/svelte";
+  import { ArrowLeft, Clapperboard, Compass, Heart, Layers, PanelLeft, Search as SearchIcon, Settings as Gear, Shapes, Tv } from "@lucide/svelte";
   import Browse from "./lib/Browse.svelte";
   import Collections from "./lib/Collections.svelte";
   import Home from "./lib/Home.svelte";
@@ -13,11 +12,12 @@
   import Settings from "./lib/Settings.svelte";
   import Support from "./lib/Support.svelte";
   import Title from "./lib/Title.svelte";
+  import WindowButtons from "./lib/WindowButtons.svelte";
   import { isBrowserShortcut, keyOf } from "./lib/keys.js";
   import { goBack, goTop, main, nav, play, playing, room, start } from "./lib/app.svelte.js";
 
-  const appWindow = getCurrentWindow();
   let page = $state();
+  let decided = $state(false); // whether to begin with the library or a video
   let scrolled = $state(false);
   let slim = $state(localStorage.getItem("slim") === "1");
 
@@ -27,13 +27,13 @@
   });
 
   onMount(async () => {
-    const ready = start();
-    const file = await invoke("startup_file");
-    await ready;
-    if (file) play(file, null);
-    invoke("player_warm");
+    // A video that was double-clicked goes straight to the player. The library waits.
+    const file = await invoke("startup_file").catch(() => null);
+    await start(file);
+    decided = true;
+    if (!file) invoke("player_warm");
     // Opened from the file manager while Binge is running already.
-    listen("open-file", ({ payload }) => play(payload, null));
+    listen("open-file", ({ payload }) => play(payload, null, { alone: playing.now?.alone }));
   });
 
   // A new page starts at its top; going back returns to where it was.
@@ -110,7 +110,7 @@
 <div class={["app", "toned", { playing: playing.now }]} style:--h={room.h} style:--c={room.c}>
   {#if playing.now}
     {#key playing.now.path}<Player now={playing.now} />{/key}
-  {:else}
+  {:else if decided}
     <div class="ground"></div>
     <main class="scroll" tabindex="-1" bind:this={page} onscroll={onscroll}>
       {#if main.error}<p class="problem page-problem" role="alert">{main.error}</p>{/if}
@@ -148,11 +148,7 @@
       <button class="collapse" aria-label={slim ? "Show names" : "Narrow the sidebar"} aria-expanded={!slim} onclick={() => (slim = !slim)}><PanelLeft size={20} strokeWidth={1.9} /><span>Collapse</span></button>
     </nav>
 
-    <div class="window">
-      <button aria-label="Minimise" onclick={() => appWindow.minimize()}><Minus size={16} /></button>
-      <button aria-label="Maximise" onclick={() => appWindow.toggleMaximize()}><Square size={13} /></button>
-      <button class="shut" aria-label="Close" onclick={() => appWindow.close()}><X size={17} /></button>
-    </div>
+    <div class="window"><WindowButtons /></div>
   {/if}
 </div>
 
@@ -192,10 +188,6 @@
   .drag.scrolled::before { opacity: 1; }
   .back { position: absolute; top: 14px; left: calc(var(--edge) - 10px); backdrop-filter: blur(14px); }
   .window { position: absolute; z-index: 30; top: 0; right: 0; display: flex; border-end-start-radius: 12px; background: color-mix(in oklab, var(--ground) 52%, transparent); }
-  .window button { display: grid; place-items: center; width: 46px; height: 36px; color: var(--ink); }
-  .window button:hover { background: color-mix(in oklab, var(--ink) 16%, transparent); }
-  .window .shut:hover { background: oklch(0.55 0.19 27); }
-  .window button:focus-visible { outline-offset: -3px; }
   .page-problem { padding: 70px var(--edge) 0; }
   @media (max-width: 1020px) {
     nav button span, .brand span, .status { display: none; }

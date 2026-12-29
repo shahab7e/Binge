@@ -277,6 +277,9 @@ fn spawn_event_loop(app: AppHandle, mpv: Arc<Mpv>) {
 fn player_command(player: State<Player>, args: Vec<String>) -> Result<(), String> {
     match args.first() {
         Some(name) if COMMANDS.contains(&name.as_str()) => {
+            // The place in the playlist, before the options, came with mpv 0.38.
+            #[cfg(target_os = "linux")]
+            let args = if name == "loadfile" && args.len() > 4 && player.mpv.is_older() { [&args[..3], &args[4..]].concat() } else { args };
             player.mpv.command(&args)
         }
         Some(name) => Err(format!("command not allowed: {name}")),
@@ -499,6 +502,7 @@ pub fn run() {
             player_why,
             player_warm,
             links::open_link,
+            links::default_player,
             player_stats,
             startup_file,
             subtitle_style,
