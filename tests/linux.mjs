@@ -14,7 +14,7 @@ mkdirSync(data, { recursive: true });
 const put = (clip, to) => { const at = path.join(lib, to); mkdirSync(path.dirname(at), { recursive: true }); copyFileSync(path.join(clips, clip), at); return at; };
 const film = put("bars.mkv", "Lantern Road (2015) 1080p.mkv");
 put("poster.jpg", "Lantern Road (2015) 1080p.jpg");
-put("hdr.mkv", "Harbour (2017) 2160p HDR.mkv");
+put("hdr.mkv", "Harbour (2017) 1080p HDR.mkv");
 put("bars.mkv", "lantern road (2015) 1080p.mkv"); // another file: case matters here
 for (const e of [1, 2]) put("bars.mkv", `Tide House/Season 1/Tide.House.S01E0${e}.mkv`);
 
@@ -61,6 +61,12 @@ const near = (a, b, by) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 const place = () => js("({ x: window.screenX, y: window.screenY, w: innerWidth, h: innerHeight })");
 const windowAt = () => { const id = execFileSync("xdotool", ["search", "--onlyvisible", "--name", "^Binge$"], { encoding: "utf8" }).trim().split("\n").at(-1); const g = Object.fromEntries(execFileSync("xdotool", ["getwindowgeometry", "--shell", id], { encoding: "utf8" }).trim().split("\n").map((l) => l.split("="))); return { x: +g.X, y: +g.Y, w: +g.WIDTH, h: +g.HEIGHT }; };
 
+/** The three bars of the clip, as FFmpeg reads them from the file. */
+const BARS = [[176, 27, 34], [25, 166, 55], [36, 56, 186]];
+/** Moves the pointer a little, which brings the controls back. */
+let moved = 0;
+const wake = async () => { const at = windowAt(); execFileSync("xdotool", ["mousemove", String(at.x + 300 + (moved = 40 - moved)), String(at.y + 250)]); await sleep(500); };
+
 let failed = 0;
 const check = async (what, test) => { try { const r = await test(); if (r === false) throw new Error("not so"); console.log(`ok    ${what}${typeof r === "string" ? `: ${r}` : ""}`); } catch (e) { failed++; console.log(`FAIL  ${what}: ${e.message}`); } };
 const same = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} instead of ${JSON.stringify(b)}`); };
@@ -100,15 +106,16 @@ await check("a film plays under the controls", async () => {
 });
 await check("the colours of the film arrive", async () => {
   await call("player_set", { name: "pause", value: "yes" });
-  await sleep(700);
+  await sleep(500);
+  await wake();
   const file = shot("player"), at = windowAt();
   // The clip has three bars of one colour each; the middle of the window is well inside the picture.
   const got = [1, 3, 5].map((n) => colour(file, Math.round(at.x + (at.w * n) / 6), Math.round(at.y + at.h * 0.42)));
-  [[180, 30, 40], [30, 170, 60], [40, 60, 190]].forEach((want, i) => { if (!near(got[i], want, 5)) throw new Error(`bar ${i + 1}: ${got[i]} instead of ${want}`); });
+  BARS.forEach((want, i) => { if (!near(got[i], want, 4)) throw new Error(`bar ${i + 1}: ${got[i]} instead of ${want}`); });
   return got.join(" | ");
 });
 await check("the controls lie over the picture", async () => {
-  const r = await js(`(() => { const r = [...document.querySelectorAll("button")].find((b) => /^(Play|Pause)/.test(b.ariaLabel ?? "")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 6 }; })()`);
+  const r = await js(`(() => { const r = [...document.querySelectorAll("button")].find((b) => /^(Play|Pause)$/.test(b.ariaLabel ?? "")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 6 }; })()`);
   const at = windowAt(), c = colour(path.join(out, "player.png"), Math.round(at.x + r.x), Math.round(at.y + r.y));
   if (Math.min(...c) < 180) throw new Error(`the play button is ${c}`);
 });
@@ -142,15 +149,16 @@ await check("keys work: space, arrows, full screen", async () => {
   const full = windowAt(), [w, h] = execFileSync("xdotool", ["getdisplaygeometry"], { encoding: "utf8" }).trim().split(" ").map(Number);
   same([full.w, full.h], [w, h]);
   const c = colour(shot("fullscreen"), Math.round(w / 2), Math.round(h * 0.4));
-  if (!near(c, [30, 170, 60], 5)) throw new Error(`full screen shows ${c}`);
+  if (!near(c, BARS[1], 4)) throw new Error(`full screen shows ${c}`);
   key("Escape"); await sleep(1200);
   if (windowAt().w === w) throw new Error("Escape did not leave full screen");
   key("space"); await sleep(1300);
   if (!(+(await stats())["time-pos"] > t + 0.5)) throw new Error("space did not go on");
 });
 await check("all panels open without an error", async () => { for (const [k, word] of [["a", "Audio"], ["s", "Subtitles"], ["v", "Video"], ["i", "Playback info"]]) { key(k); await until(`document.querySelector(".player").innerText.includes(${JSON.stringify(word)})`, word, 4000); await sleep(300); if (k === "i") shot("info"); key("Escape"); await sleep(250); } });
-await check("HDR plays", async () => { key("Escape"); await until("!!document.querySelector('nav')", "the way back"); await press("Films"); await click(`[...document.querySelectorAll(".poster")].find((p) => p.innerText.includes("Harbour"))`); await press("Play"); await until("!!document.querySelector('.player') && !document.querySelector('.dark')", "the first picture", 30000); await sleep(1500); shot("hdr"); const p = JSON.parse((await stats())["video-params"]); return `${p.w}x${p.h} ${p.gamma}`; });
-await check("three quick starts and stops in a row", async () => { for (let i = 0; i < 3; i++) { key("Escape"); await until("!!document.querySelector('nav')", "the library"); await press(i ? "Resume" : "Films").catch(() => {}); if (!i) { await click(`[...document.querySelectorAll(".poster")].find((p) => p.innerText.includes("Lantern"))`); await press("Resume"); } await until("!!document.querySelector('.player') && !document.querySelector('.dark')", "the picture"); await sleep(600); if (i < 2) { key("Escape"); await until("!!document.querySelector('nav')", "back"); await press("Home"); await press("Films"); await click(`[...document.querySelectorAll(".poster")].find((p) => p.innerText.includes("Lantern"))`); } } });
+await check("HDR plays", async () => { key("Escape"); await until("!!document.querySelector('nav')", "the way back"); await press("Films"); await click(`[...document.querySelectorAll(".poster")].find((p) => p.innerText.includes("Harbour"))`); await press("Play"); await until("!!document.querySelector('.player') && !document.querySelector('.dark')", "the first picture", 30000); await sleep(2500); const colours = +execFileSync("convert", [shot("hdr"), "-gravity", "center", "-crop", "900x400+0+0", "-format", "%k", "info:"], { encoding: "utf8" }); if (colours < 300) throw new Error(`only ${colours} colours on the screen`); const p = JSON.parse((await stats())["video-params"]); return `${p.w}x${p.h} ${p.gamma}`; });
+const toLibrary = async () => { key("Escape"); await until("!!document.querySelector('nav')", "the library"); };
+await check("three quick starts and stops in a row", async () => { for (let i = 0; i < 3; i++) { await toLibrary(); await press("Home"); await press("Films"); await click(`[...document.querySelectorAll(".poster")].find((p) => p.innerText.includes("Lantern"))`); await until("!!document.querySelector('.btn.main')", "the page of the film"); await click("document.querySelector('.btn.main')"); await until("!!document.querySelector('.player') && !document.querySelector('.dark')", "the picture"); await sleep(700); } });
 await check("closing in the middle keeps the place and ends the program", async () => {
   await call("player_command", { args: ["seek", "21", "absolute+exact"] });
   await sleep(600);

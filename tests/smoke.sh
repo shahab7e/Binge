@@ -10,7 +10,8 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$(mktemp -d)}; chmod 700 "$XDG_RUNTIME
 if [ "$kind" = wayland ]; then
   export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
   printf 'output * resolution 1600x900\ndefault_border none\n' > "$out/sway.conf"
-  sway -c "$out/sway.conf" > "$out/sway.log" 2>&1 & screen=$!
+  # A copy, because containers refuse programs with special rights.
+  cp "$(command -v sway)" "$out/sway"; "$out/sway" -c "$out/sway.conf" > "$out/sway.log" 2>&1 & screen=$!
   sleep 4; unset DISPLAY
   WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-? | head -1); export WAYLAND_DISPLAY GDK_BACKEND=wayland
   look() { grim "$1"; }
@@ -26,12 +27,12 @@ fi
 trap 'kill $screen 2>/dev/null' EXIT
 "$program" "$clips/bars.mkv" 2> "$out/$kind.log" & app=$!
 colour() { convert "$out/$kind.png" -gravity center -crop "1x1+$1-60" +repage -format '%[fx:int(255*r)] %[fx:int(255*g)] %[fx:int(255*b)]' info:; }
-near() { local a=($1) b=($2) i d; for i in 0 1 2; do d=$((a[i] - b[i])); [ ${d#-} -le 6 ] || return 1; done; }
+near() { local a=($1) b=($2) i d; for i in 0 1 2; do d=$((a[i] - b[i])); [ ${d#-} -le 4 ] || return 1; done; }
 seen=no
 for _ in $(seq 40); do
   sleep 1; look "$out/$kind.png"
   left=$(colour -420); middle=$(colour +0)
-  if near "$left" "180 30 40" && near "$middle" "30 170 60"; then seen=yes; break; fi
+  if near "$left" "176 27 34" && near "$middle" "25 166 55"; then seen=yes; break; fi
 done
 sleep 4; look "$out/$kind.png"
 echo "$kind: film seen: $seen (left $left, middle $middle)"

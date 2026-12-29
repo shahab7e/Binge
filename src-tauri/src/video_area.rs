@@ -134,7 +134,8 @@ impl VideoWindow {
             ];
             // Needed to take decoded pictures from the graphics card without copying them.
             // Without such a card there is nothing to take, and libva 2.20 crashes on Wayland.
-            if !drawn_by_processor() {
+            let slow = drawn_by_processor();
+            if !slow {
                 params.extend(display(&area));
             }
             params.push(Param { kind: 0, data: null_mut() });
@@ -142,6 +143,10 @@ impl VideoWindow {
             let rc = create(&mut context, mpv.handle(), params.as_mut_ptr());
             if rc < 0 {
                 return Err(format!("the video output could not be set up: {}", mpv.describe(rc)));
+            }
+            if slow {
+                // The best scaling would keep the processor so busy that the page stands still.
+                mpv.command(&["apply-profile".into(), "fast".into()])?;
             }
             set_callback(context, frame_ready, null_mut());
             SCREEN.set(Some(Screen {
@@ -200,7 +205,7 @@ unsafe extern "C" fn frame_ready(_: *mut c_void) {
     if ASKED.swap(true, Ordering::SeqCst) {
         return;
     }
-    glib::MainContext::default().invoke_with_priority(glib::Priority::HIGH, || {
+    glib::MainContext::default().invoke_with_priority(glib::Priority::DEFAULT, || {
         // Cleared here as well: a hidden window draws nothing, and would never ask again.
         ASKED.store(false, Ordering::SeqCst);
         AREA.with_borrow(|area| {
