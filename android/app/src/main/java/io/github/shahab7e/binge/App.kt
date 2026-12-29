@@ -1,0 +1,141 @@
+package io.github.shahab7e.binge
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONArray
+import java.io.File
+import java.util.concurrent.Executors
+
+/** What the screens share. Made when first needed, so that opening a video waits for as little as possible. */
+class App private constructor(val context: Context) {
+    val vault = Vault(context)
+    val smb = Smb(vault)
+    val pictures by lazy { Pictures(context) }
+
+    /** Everything about the library happens here, one thing after the other. */
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "library") }
+    private val scanner = Executors.newSingleThreadExecutor { Thread(it, "scanner").apply { priority = Thread.MIN_PRIORITY } }
+    private val main = Handler(Looper.getMainLooper())
+    private var opened = false
+
+    fun <T> ask(work: () -> T, failed: (String) -> Unit = {}, done: (T) -> Unit) = worker.execute {
+        try {
+            open()
+            val answer = work()
+            main.post { done(answer) }
+        } catch (e: Exception) {
+            main.post { failed(plain(e)) }
+        }
+    }
+
+    @Synchronized private fun open() {
+        if (opened) return
+        Core.call("open", "dir" to File(context.filesDir, "library").path)
+        opened = true
+    }
+
+    // ------------------------------------------------------------ looking for videos
+    var status: String? = null
+        private set
+    var problems: List<String> = emptyList()
+        private set
+    /** Called on the main thread whenever there may be something new to show. */
+    val watchers = LinkedHashSet<() -> Unit>()
+    @Volatile private var looking = false
+    @Volatile private var again = false
+
+    private fun tell(text: String?) = main.post { status = text; watchers.toList().forEach { it() } }
+
+    fun refresh() {
+        if (looking) { again = true; return }
+        looking = true
+        scanner.execute {
+            do {
+                again = false
+                val wrong = ArrayList<String>()
+                try {
+                    open()
+                    for (source in Core.list("sources")) {
+                        val path = source.getString("path")
+                        tell("Checking ${SmbPath.shown(path)}")
+                        try { scan(source.getLong("id"), path) } catch (e: Exception) { wrong += "${SmbPath.shown(path)}: ${plain(e)}" }
+                    }
+                    tell("Finding posters")
+                    vault.read("tmdb")?.let { enrich(it) }
+                } catch (e: Exception) {
+                    wrong += plain(e)
+                }
+                main.post { problems = wrong }
+            } while (again)
+            looking = false
+            tell(null)
+        }
+    }
+
+    private fun enrich(key: String) {
+        val watch = Thread {
+            try {
+                while (true) {
+                    Thread.sleep(2500)
+                    val s = Core.call("status") as org.json.JSONObject
+                    if (s.getInt("total") > 0) tell("Finding posters, ${s.getInt("done")} of ${s.getInt("total")}")
+                }
+            } catch (_: InterruptedException) {}
+        }.apply { start() }
+        try { Core.call("enrich", "key" to key) } finally { watch.interrupt() }
+    }
+
+    private fun scan(id: Long, root: String) {
+        val files = JSONArray()
+        val unreadable = JSONArray()
+        val waiting = ArrayDeque(listOf(root))
+        while (waiting.isNotEmpty()) {
+            val dir = waiting.removeLast()
+            val entries = try { list(dir) } catch (e: Exception) {
+                if (dir == root) throw e
+                unreadable.put(dir)
+                continue
+            }
+            for (entry in entries) {
+                val path = "$dir/${entry.name}"
+                if (!entry.folder) files.put(JSONArray().put(path).put(entry.size).put(entry.modified))
+                else if (!hidden(entry.name)) waiting.add(path)
+            }
+        }
+        Core.call("absorb", "id" to id, "files" to files, "unreadable" to unreadable)
+    }
+
+    fun list(dir: String): List<Smb.Entry> = if (SmbPath.isSmb(dir)) smb.list(dir) else {
+        val found = File(dir).listFiles() ?: throw java.io.IOException("this folder cannot be read")
+        found.map { Smb.Entry(it.name, it.isDirectory, it.length(), it.lastModified() / 1000) }
+    }
+
+    /** Recycle bins and the thumbnails of a NAS. */
+    private fun hidden(name: String): Boolean {
+        val n = name.lowercase()
+        return (n.startsWith(".") && n.getOrElse(1) { '.' }.isLetterOrDigit()) || n.startsWith("\$recycle") || n in setOf("#recycle", "@eadir", "@recycle", "#snapshot", "system volume information", "lost+found")
+    }
+
+    companion object {
+        @Volatile private var one: App? = null
+        fun of(context: Context): App = one ?: synchronized(this) { one ?: App(context.applicationContext).also { one = it } }
+
+        /** What went wrong, for a person. */
+        fun plain(e: Throwable): String {
+            val all = generateSequence(e) { it.cause }.take(6).toList()
+            val smb = all.filterIsInstance<com.hierynomus.mssmb2.SMBApiException>().firstOrNull()
+            return when {
+                smb != null -> when (smb.status.name) {
+                    "STATUS_LOGON_FAILURE", "STATUS_ACCESS_DENIED", "STATUS_WRONG_PASSWORD" -> "the server refused this user name or password"
+                    "STATUS_BAD_NETWORK_NAME" -> "the server has no shared folder of this name"
+                    "STATUS_OBJECT_NAME_NOT_FOUND", "STATUS_OBJECT_PATH_NOT_FOUND" -> "it is not there any more"
+                    else -> "the server answered ${smb.status.name}"
+                }
+                all.any { it is java.net.UnknownHostException } -> "no server of this name was found; try its number, such as 192.168.1.20"
+                all.any { it is java.net.ConnectException || it is java.net.SocketTimeoutException || it is java.net.NoRouteToHostException || it is java.util.concurrent.TimeoutException } -> "the server does not answer"
+                else -> all.last().message ?: all.last().javaClass.simpleName
+            }
+        }
+    }
+}

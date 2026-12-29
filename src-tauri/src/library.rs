@@ -190,6 +190,12 @@ pub fn add_source(conn: &Connection, path: &Path) -> Result<i64> {
     if !path.is_dir() {
         return Err(format!("{} is not a folder that can be opened", path.display()));
     }
+    add_place(conn, path)
+}
+
+/// Like `add_source`, for a place that is not in the file system, such as a server
+/// the TV version reads by itself.
+pub fn add_place(conn: &Connection, path: &Path) -> Result<i64> {
     let path = tidy(path);
     // The same folder in another spelling is still the same folder.
     let known: Vec<(i64, String)> = conn
@@ -443,12 +449,7 @@ pub fn scan(
     conn: &mut Connection,
     source_id: i64,
 ) -> Result<ScanReport> {
-    let root: PathBuf = conn
-        .query_row("SELECT path FROM sources WHERE id = ?1", [source_id], |r| r.get::<_, String>(0))
-        .optional()
-        .map_err(db)?
-        .ok_or("that folder is no longer in the library")?
-        .into();
+    let root = root_of(conn, source_id)?;
     // An unplugged drive or a sleeping NAS is not an empty folder.
     if std::fs::read_dir(&root).is_err() {
         return Err(format!("{} is not available right now; nothing was changed", root.display()));
@@ -456,17 +457,59 @@ pub fn scan(
 
     let mut unreadable = Vec::new();
     let found = walk(&root, &mut unreadable);
-    let mut report = ScanReport::default();
     // Some drives answer before they are ready, with a folder that has nothing in it.
     if found.is_empty() && unreadable.is_empty() && std::fs::read_dir(&root).is_ok_and(|mut d| d.next().is_none()) {
-        let had: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM files WHERE source_id = ?1)", [source_id], |r| r.get(0)).map_err(db)?;
-        if had {
-            return Err(format!("{} is empty right now, so nothing was changed. Remove the folder if it stays that way", root.display()));
+        not_suddenly_empty(conn, source_id, &root)?;
+    }
+    bring_in(conn, source_id, &root, found, unreadable)
+}
+
+fn root_of(conn: &Connection, source_id: i64) -> Result<PathBuf> {
+    let root = conn.query_row("SELECT path FROM sources WHERE id = ?1", [source_id], |r| r.get::<_, String>(0)).optional().map_err(db)?;
+    Ok(root.ok_or("that folder is no longer in the library")?.into())
+}
+
+fn not_suddenly_empty(conn: &Connection, source_id: i64, root: &Path) -> Result<()> {
+    let had: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM files WHERE source_id = ?1)", [source_id], |r| r.get(0)).map_err(db)?;
+    if had {
+        return Err(format!("{} is empty right now, so nothing was changed. Remove the folder if it stays that way", root.display()));
+    }
+    Ok(())
+}
+
+/// The same for a place whose files were listed elsewhere: (path, size, modified) of
+/// everything in it. `unreadable` holds the folders that could not be listed.
+pub fn absorb(conn: &mut Connection, source_id: i64, files: Vec<(PathBuf, i64, i64)>, unreadable: Vec<PathBuf>) -> Result<ScanReport> {
+    let root = root_of(conn, source_id)?;
+    if files.is_empty() && unreadable.is_empty() {
+        not_suddenly_empty(conn, source_id, &root)?;
+    }
+    let mut found = Vec::new();
+    // A Blu-ray folder holds dozens of clips; the largest one is the film.
+    let mut discs: HashMap<PathBuf, Found> = HashMap::new();
+    for (path, size, modified) in files.into_iter().filter(|(path, ..)| is_video(path)) {
+        let disc = path.ancestors().find(|dir| dir.file_name().is_some_and(|name| name.eq_ignore_ascii_case("BDMV"))).and_then(Path::parent);
+        if let Some(film) = disc {
+            let mut named = film.as_os_str().to_owned();
+            named.push(".m2ts");
+            let clip = Found { named: named.into(), path: path.clone(), size, modified };
+            match discs.get(film) {
+                Some(best) if best.size >= size => {}
+                _ => drop(discs.insert(film.to_path_buf(), clip)),
+            }
+        } else if !naming::is_extra(&path, &root) {
+            found.push(Found { named: path.clone(), path, size, modified });
         }
     }
+    found.extend(discs.into_values());
+    bring_in(conn, source_id, &root, found, unreadable)
+}
+
+fn bring_in(conn: &mut Connection, source_id: i64, root: &Path, found: Vec<Found>, unreadable: Vec<PathBuf>) -> Result<ScanReport> {
+    let mut report = ScanReport::default();
     let mut beside: HashMap<PathBuf, usize> = HashMap::new();
     for f in &found {
-        *beside.entry(f.named.parent().unwrap_or(&root).to_path_buf()).or_default() += 1;
+        *beside.entry(f.named.parent().unwrap_or(root).to_path_buf()).or_default() += 1;
     }
     report.found = found.len();
 
@@ -487,9 +530,9 @@ pub fn scan(
     let max_year = max_year();
     for file in found {
         let path = file.path.to_string_lossy().into_owned();
-        let alone = beside.get(file.named.parent().unwrap_or(&root)) == Some(&1);
+        let alone = beside.get(file.named.parent().unwrap_or(root)) == Some(&1);
         let read = || {
-            let parsed = naming::parse_beside(&file.named, &root, max_year, alone);
+            let parsed = naming::parse_beside(&file.named, root, max_year, alone);
             let other = naming::is_other(&file.named, &parsed);
             (parsed, other)
         };
@@ -606,6 +649,24 @@ mod tests {
             titles(&conn),
             [("movie".into(), "Heat".into(), Some(1995), 2), ("show".into(), "Fargo".into(), None, 2)]
         );
+    }
+
+    #[test]
+    fn a_list_from_a_server_is_read_like_a_folder() {
+        let mut conn = memory();
+        let id = add_place(&conn, Path::new("/smb/nas/films/")).unwrap();
+        assert_eq!(add_place(&conn, Path::new("/smb/nas//films")).unwrap(), id);
+        let at = |name: &str, size| (PathBuf::from(format!("/smb/nas/films/{name}")), size, 1);
+        let list = || vec![
+            at("Heat.1995.1080p.mkv", 9), at("Fargo/Season 1/Fargo.S01E01.mkv", 5), at("Fargo/Season 1/Fargo.S01E01.srt", 1),
+            at("Lantern Road (2015)/BDMV/STREAM/00001.m2ts", 3), at("Lantern Road (2015)/BDMV/STREAM/00002.m2ts", 90), at("Heat-sample.mkv", 1),
+        ];
+        assert_eq!(absorb(&mut conn, id, list(), vec![]).unwrap().added, 3);
+        assert_eq!(titles(&conn).iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["Heat", "Lantern Road", "Fargo"]);
+        // A server that is still waking up, and a folder that cannot be read, take nothing away.
+        assert!(absorb(&mut conn, id, vec![], vec![]).is_err());
+        assert_eq!(absorb(&mut conn, id, vec![], vec![PathBuf::from("/smb/nas/films")]).unwrap().removed, 0);
+        assert_eq!(absorb(&mut conn, id, list().split_off(1), vec![]).unwrap().removed, 1);
     }
 
     #[test]

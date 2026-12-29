@@ -1,0 +1,15 @@
+-keep class io.github.shahab7e.binge.Core { *; }
+# Looked up by name: ciphers for SMB, its messages on the bus, and the FFmpeg renderer.
+-keep class org.bouncycastle.jcajce.provider.digest.** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.** { *; }
+-keep class org.bouncycastle.jce.provider.BouncyCastleProvider { *; }
+-keep class net.engio.mbassy.** { *; }
+-keepclassmembers class * { @net.engio.mbassy.listener.Handler *; }
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keepattributes *Annotation*
+-dontwarn javax.**
+-dontwarn org.slf4j.**
+-dontwarn org.ietf.jgss.**
+-dontwarn sun.security.**
+-dontwarn org.bouncycastle.**
+-dontwarn net.engio.mbassy.**

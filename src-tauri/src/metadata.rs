@@ -69,7 +69,11 @@ pub(crate) fn client(timeout: u64) -> reqwest::blocking::ClientBuilder {
         if same && next.previous().len() < 6 { next.follow() } else { next.stop() }
     });
     // The default client follows the Windows proxy settings.
-    reqwest::blocking::Client::builder()
+    let builder = reqwest::blocking::Client::builder();
+    // Android keeps its certificates where only Java finds them.
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(crate::certificates());
+    builder
         .referer(false)
         .redirect(stay)
         .connect_timeout(Duration::from_secs(10))
