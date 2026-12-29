@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         load(first = true)
     }
 
-    override fun onStart() { super.onStart(); if (loaded) load() }
+    override fun onStart() { super.onStart(); if (loaded) { load(); page?.refresh() } }
     override fun onDestroy() { app.watchers -= watcher; page?.close(); super.onDestroy() }
 
     private var lastLoad = 0L
@@ -117,7 +117,16 @@ class MainActivity : Activity() {
             val words = column().apply { put(title); put(facts, gap = 10); put(about, dp(440), gap = 10) }
             view.addView(words, FrameLayout.LayoutParams(dp(480), WRAP_CONTENT).apply { leftMargin = dp(48); topMargin = dp(44) })
             view.addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.TOP).apply { rightMargin = dp(48); topMargin = dp(26) })
-            rows.layoutManager = LinearLayoutManager(this@MainActivity).apply { initialPrefetchItemCount = 3 }
+            // The row with the focus always comes to the same place, with its name above it.
+            rows.layoutManager = object : LinearLayoutManager(this@MainActivity) {
+                override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: android.graphics.Rect, immediate: Boolean, focused: Boolean): Boolean {
+                    val by = child.top - parent.paddingTop
+                    if (by == 0) return false
+                    if (immediate) parent.scrollBy(0, by) else parent.smoothScrollBy(0, by, null, 220)
+                    return true
+                }
+            }.apply { initialPrefetchItemCount = 3 }
+            rows.isFocusable = false
             rows.adapter = adapter
             rows.itemAnimator = null
             rows.setHasFixedSize(true)
@@ -165,11 +174,16 @@ class MainActivity : Activity() {
             val none = places == 0
             empty.visibility = if (none) View.VISIBLE else View.GONE
             rows.visibility = if (none) View.GONE else View.VISIBLE
-            val had = adapter.shelves.isNotEmpty() && adapter.shelves.first().items.first().card != null
             adapter.set(shelves)
             if (page != null) return
             if (none) empty.getChildAt(2).requestFocus()
-            else if (!had || currentFocus == null) rows.post { rows.getFocusables(View.FOCUS_DOWN).firstOrNull()?.requestFocus() }
+            else focus()
+        }
+
+        /** Something always has the focus, or the remote control would do nothing. */
+        fun focus() = rows.post {
+            val now = currentFocus
+            if (page == null && (now == null || !now.isShown || now is RecyclerView)) rows.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isClickable }?.requestFocus()
         }
 
         private val spare = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 24); setMaxRecycledViews(1, 10); setMaxRecycledViews(2, 4) }
@@ -203,6 +217,7 @@ class MainActivity : Activity() {
                         addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     }
                     line.layoutManager = LinearLayoutManager(this@MainActivity, RecyclerView.HORIZONTAL, false).apply { initialPrefetchItemCount = 7 }
+                    line.isFocusable = false
                     line.setRecycledViewPool(spare)
                     line.itemAnimator = null
                     line.clipToPadding = false
@@ -301,7 +316,7 @@ class MainActivity : Activity() {
         page = null
         stage.removeAllViews()
         home.view.visibility = View.VISIBLE
-        if (before?.isAttachedToWindow != true || before?.requestFocus() != true) home.view.getFocusables(View.FOCUS_DOWN).firstOrNull()?.requestFocus()
+        if (before?.isAttachedToWindow != true || before?.isShown != true || before?.requestFocus() != true) home.focus()
         load()
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

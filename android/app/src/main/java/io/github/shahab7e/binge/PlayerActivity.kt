@@ -120,6 +120,7 @@ class PlayerActivity : Activity() {
                 // The rate of the screen is set below, where whole multiples are found too.
                 videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
                 setVideoSurfaceView(surface)
+                setVideoFrameMetadataListener { at, _, _, _ -> main.post { listen(at) } }
                 addListener(events)
                 addAnalyticsListener(measure)
             }
@@ -131,6 +132,8 @@ class PlayerActivity : Activity() {
         dropped = 0
         aim = null
         video = null
+        rate = 0f
+        beat.clear()
         say(null)
         // Subtitle files are looked up at the same time. A server that is slow to list its folder does not hold up the film.
         val beside = java.util.concurrent.FutureTask { runCatching { Subtitles.beside(app, path) }.getOrDefault(emptyList()) }
@@ -152,9 +155,12 @@ class PlayerActivity : Activity() {
         return MediaItem.Builder().setMediaId(path).setUri(uri).setSubtitleConfigurations(subtitles).build()
     }
 
+    private val slow = Runnable { say("Loading") }
     private val events = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) { keep(); if (index + 1 < paths.size) step(1) else finish() }
+            main.removeCallbacks(slow)
+            if (state == Player.STATE_BUFFERING) main.postDelayed(slow, 1200) else if (state == Player.STATE_READY) say(null)
             draw()
         }
         override fun onIsPlayingChanged(playing: Boolean) { if (!playing) keep(); draw() }
@@ -172,16 +178,28 @@ class PlayerActivity : Activity() {
     }
 
     private val measure = object : AnalyticsListener {
-        override fun onVideoInputFormatChanged(time: AnalyticsListener.EventTime, format: Format, reuse: DecoderReuseEvaluation?) { video = format; match(format) }
+        override fun onVideoInputFormatChanged(time: AnalyticsListener.EventTime, format: Format, reuse: DecoderReuseEvaluation?) { video = format; if (format.frameRate > 1) match(format.frameRate) else beat.clear() }
         override fun onVideoDecoderInitialized(time: AnalyticsListener.EventTime, name: String, at: Long, took: Long) { decoder = name }
         override fun onAudioDecoderInitialized(time: AnalyticsListener.EventTime, name: String, at: Long, took: Long) { audioDecoder = name }
         override fun onDroppedVideoFrames(time: AnalyticsListener.EventTime, count: Int, took: Long) { dropped += count }
     }
 
+    /** MKV files do not say how many pictures a second they have. The times of the first ones tell it. */
+    private val beat = java.util.TreeSet<Long>()
+    private var rate = 0f
+    private fun listen(at: Long) {
+        if (rate > 0 || beat.size > BEATS) return
+        beat.add(at)
+        if (beat.size <= BEATS) return
+        val exact = (beat.size - 1) * 1_000_000f / (beat.last() - beat.first())
+        val usual = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 47.952f, 48f, 50f, 59.94f, 60f, 100f, 119.88f, 120f).minBy { abs(it - exact) }
+        if (abs(usual - exact) / usual < 0.004f) match(usual)
+    }
+
     /** Lets the screen run at the rate of the film, or a multiple of it. Otherwise 24 pictures a second on a
         60 Hz screen are shown for two and three beats in turn, which is the judder in slow pans. */
-    private fun match(format: Format) {
-        val rate = format.frameRate.takeIf { it > 1 } ?: return
+    private fun match(rate: Float) {
+        this.rate = rate
         val screen = if (Build.VERSION.SDK_INT >= 30) display ?: return else @Suppress("DEPRECATION") windowManager.defaultDisplay
         val now = screen.mode
         fun miss(hz: Float): Float { val times = (hz / rate).roundToInt().coerceAtLeast(1); return abs(hz - times * rate) / hz }
@@ -268,9 +286,14 @@ class PlayerActivity : Activity() {
 
     private fun say(text: String?) { note.text = text; note.visibility = if (text == null) View.GONE else View.VISIBLE }
 
-    private val hide = Runnable { if (panel == null && player.isPlaying) controls.visibility = View.GONE else show() }
+    private val hide = Runnable { if (panel == null && player.isPlaying) cover(false) else show() }
+    /** Subtitles move up while the controls are there, so neither hides the other. */
+    private fun cover(on: Boolean) {
+        controls.visibility = if (on) View.VISIBLE else View.GONE
+        captions.setBottomPaddingFraction(if (on) 0.27f else 0.06f)
+    }
     private fun show() {
-        controls.visibility = View.VISIBLE
+        cover(true)
         main.removeCallbacks(hide)
         main.postDelayed(hide, 3200)
         draw()
@@ -281,7 +304,7 @@ class PlayerActivity : Activity() {
             draw()
             if (player.isPlaying && SystemClock.elapsedRealtime() - saved > 10_000) {
                 keep()
-                Log.i(TAG, "at ${player.currentPosition} dropped $dropped buffer ${player.totalBufferedDuration} ms decoder $decoder audio ${audioDecoder.ifEmpty { "passed through" }} ${video?.width}x${video?.height} ${video?.frameRate}")
+                Log.i(TAG, "at ${player.currentPosition} dropped $dropped buffer ${player.totalBufferedDuration} ms decoder $decoder audio ${audioDecoder.ifEmpty { "passed through" }} ${video?.width}x${video?.height} rate $rate")
             }
             main.postDelayed(this, 500)
         }
@@ -326,7 +349,7 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (down) step(1)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (down) step(-1)
             KeyEvent.KEYCODE_MEDIA_STOP -> if (down) finish()
-            KeyEvent.KEYCODE_BACK -> if (event.action == KeyEvent.ACTION_UP) { if (controls.visibility == View.VISIBLE && player.isPlaying) controls.visibility = View.GONE else finish() }
+            KeyEvent.KEYCODE_BACK -> if (event.action == KeyEvent.ACTION_UP) { if (controls.visibility == View.VISIBLE && player.isPlaying) cover(false) else finish() }
             else -> return super.dispatchKeyEvent(event)
         }
         return true
@@ -361,7 +384,7 @@ class PlayerActivity : Activity() {
         }
         head("Picture")
         val v = video
-        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}, ${"%.3f".format(Locale.US, it.frameRate)} a second" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead").joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
+        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}, ${"%.3f".format(Locale.US, rate)} a second" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead").joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
         val scroll = ScrollView(this).apply {
             setPadding(dp(26), dp(20), dp(26), dp(26))
             clipToPadding = false
@@ -372,7 +395,7 @@ class PlayerActivity : Activity() {
         frame.addView(scroll, FrameLayout.LayoutParams(dp(380), MATCH_PARENT, Gravity.END))
         panel = scroll
         scroll.post { (list.getFocusables(View.FOCUS_DOWN).firstOrNull())?.requestFocus() }
-        controls.visibility = View.GONE
+        cover(false)
     }
 
     private fun closePanel() { panel?.let(frame::removeView); panel = null; frame.requestFocus() }
@@ -402,6 +425,7 @@ class PlayerActivity : Activity() {
 
     companion object {
         const val TAG = "BingePlayer"
+        private const val BEATS = 72
         fun start(from: Activity, films: List<Pair<String, String>>, index: Int = 0, fromStart: Boolean = false) = from.startActivity(
             Intent(from, PlayerActivity::class.java).putStringArrayListExtra("paths", ArrayList(films.map { it.first })).putStringArrayListExtra("names", ArrayList(films.map { it.second })).putExtra("index", index).putExtra("fromStart", fromStart),
         )

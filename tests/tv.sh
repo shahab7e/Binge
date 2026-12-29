@@ -14,8 +14,10 @@ key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
 colour() { convert "$out/$1.png" -format "%[fx:int(255*p{$2,$3}.r)] %[fx:int(255*p{$2,$3}.g)] %[fx:int(255*p{$2,$3}.b)]" info:; }
 near() { local a=($1) b=($2) i d; for i in 0 1 2; do d=$((a[i] - b[i])); [ ${d#-} -le "$3" ] || return 1; done; }
 
+# The clip is 25 166 55. The decoder of the emulator reads HD colours with the matrix of SD, which gives this.
+GREEN="36 188 58"
 lib=/tmp/films; rm -rf $lib; mkdir -p "$lib/Tide House/Season 1"
-cp "$clips/bars.mkv" "$lib/Lantern Road (2015) 1080p.mkv"
+ffmpeg -loglevel error -y -stream_loop 11 -i "$clips/bars.mkv" -map 0:v -map 0:a -c copy "$lib/Lantern Road (2015) 1080p.mkv"
 cp "$clips/hdr.mkv" "$lib/Harbour (2017) 2160p HDR.mkv"
 for e in 1 2 3; do cp "$clips/bars.mkv" "$lib/Tide House/Season 1/Tide.House.S01E0$e.mkv"; done
 python3 -c "open('$lib/Lantern Road (2015) 1080p.fa.srt','wb').write('1\n00:00:00,500 --> 00:00:40,000\nسلام دنيا\n'.encode('cp1256'))"
@@ -58,7 +60,7 @@ for _ in $(seq 25); do adb logcat -d -s BingePlayer | grep -q "first picture" &&
 line=$(adb logcat -d -s BingePlayer | grep "first picture" | tail -1 | sed 's/.*first/first/'); [ -n "$line" ] && ok "a film plays from the server: $line" || bad "a film plays from the server"
 sleep 6; key DPAD_CENTER; sleep 1; shot player
 size=$(identify -format '%w %h' "$out/player.png"); w=${size% *} h=${size#* }
-got=$(colour player $((w / 2)) $((h / 4))); near "$got" "25 166 55" 12 && ok "its colours are right: $got" || bad "its colours are right: $got"
+got=$(colour player $((w / 2)) $((h / 4))); near "$got" "$GREEN" 6 && ok "its colours are right: $got" || bad "its colours are right: $got"
 until_seen "Lantern Road" 5; 
 key DPAD_CENTER; sleep 5; shot subtitle
 white=$(convert "$out/subtitle.png" -crop "$((w / 2))x$((h / 4))+$((w / 4))+$((h * 7 / 10))" +repage -fx '(min(r,min(g,b))>0.85)?1:0' -format '%[fx:mean*10000]' info: | cut -d. -f1)
@@ -66,7 +68,7 @@ white=$(convert "$out/subtitle.png" -crop "$((w / 2))x$((h / 4))+$((w / 4))+$((h
 adb shell input keyevent --longpress DPAD_RIGHT; key DPAD_RIGHT; sleep 3
 key DPAD_UP; until_seen "Subtitles" 6 && ok "the panel for sound and subtitles opens" || bad "the panel opens"
 shot panel; key BACK
-sleep 11; adb logcat -d -s BingePlayer | grep " dropped " | tail -2 | sed 's/.*: at/      at/'
+sleep 11; adb logcat -d -s BingePlayer | grep -oE "film [0-9.]+, screen.*" | tail -1 | sed "s/^/      /"; adb logcat -d -s BingePlayer | grep -q "rate 24.0" && ok "the rate of the film is known" || bad "the rate of the film is known"; adb logcat -d -s BingePlayer | grep " dropped " | tail -2 | sed 's/.*: at/      at/'
 key BACK BACK; sleep 2
 until_seen "Resume" 8 || until_seen "Play" 3 && ok "Back leads to the page of the film" || bad "Back leads to the page of the film"
 key BACK; sleep 2; until_seen "New films" 8 && ok "and to Home" || bad "and to Home"
