@@ -64,7 +64,7 @@
   <section>
     <h2>Opening videos</h2>
     <div>
-      <p class="note">Make Binge the app that opens when you double-click a video. Windows shows its own page for this: press <b>Set default</b> there, or pick single file types.</p>
+      <p class="note">If you like, Binge can open when you double-click a video. Windows has its own page for this choice: press <b>Set default</b> there, or pick single file types. Until then nothing changes.</p>
       <button class="btn" onclick={chooseDefault}>Choose in Windows Settings</button>
       {#if refused}<p class="problem" role="alert">{refused}</p>{/if}
     </div>
