@@ -133,7 +133,10 @@ impl VideoWindow {
                 Param { kind: OPENGL_INIT, data: &mut init as *mut _ as *mut c_void },
             ];
             // Needed to take decoded pictures from the graphics card without copying them.
-            params.extend(display(&area));
+            // Without such a card there is nothing to take, and libva 2.20 crashes on Wayland.
+            if !drawn_by_processor() {
+                params.extend(display(&area));
+            }
             params.push(Param { kind: 0, data: null_mut() });
             let mut context = null_mut();
             let rc = create(&mut context, mpv.handle(), params.as_mut_ptr());
@@ -206,6 +209,19 @@ unsafe extern "C" fn frame_ready(_: *mut c_void) {
             }
         });
     });
+}
+
+/// In virtual machines and without a driver, Mesa draws on the processor.
+unsafe fn drawn_by_processor() -> bool {
+    const RENDERER: u32 = 0x1F01;
+    let get = find_gl(null_mut(), c"glGetString".as_ptr());
+    if get.is_null() {
+        return true;
+    }
+    let get: unsafe extern "C" fn(u32) -> *const c_char = std::mem::transmute(get);
+    let name = get(RENDERER);
+    let name = if name.is_null() { String::new() } else { CStr::from_ptr(name).to_string_lossy().to_lowercase() };
+    ["llvmpipe", "softpipe", "swrast"].iter().any(|software| name.contains(software))
 }
 
 /// The connection to the screen that GTK uses, for the graphics card's decoder.
