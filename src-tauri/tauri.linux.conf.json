@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "rpm", "appimage"],
+    "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "resources": { "mpv/libmpv-2.dll": null, "../public/fonts/*": "fonts/" },
+    "category": "Video",
+    "homepage": "https://github.com/shahab7e/Binge",
+    "license": "GPL-3.0-only",
+    "shortDescription": "Film and series player with a library",
+    "longDescription": "Point Binge at your folders. It finds the posters, remembers where you stopped, and plays everything mpv can play.",
+    "fileAssociations": [
+      { "ext": ["mkv"], "mimeType": "video/x-matroska", "role": "Viewer" },
+      { "ext": ["mp4", "m4v"], "mimeType": "video/mp4", "role": "Viewer" },
+      { "ext": ["webm"], "mimeType": "video/webm", "role": "Viewer" },
+      { "ext": ["avi"], "mimeType": "video/x-msvideo", "role": "Viewer" },
+      { "ext": ["mov"], "mimeType": "video/quicktime", "role": "Viewer" },
+      { "ext": ["ts", "m2ts"], "mimeType": "video/mp2t", "role": "Viewer" }
+    ],
+    "linux": {
+      "deb": { "section": "video", "depends": ["libmpv2", "fontconfig", "xdg-utils"], "recommends": ["gnome-keyring | kwalletmanager | keepassxc"] },
+      "rpm": { "depends": ["libmpv.so.2()(64bit)", "fontconfig", "xdg-utils"] },
+      "appimage": { "files": { "/usr/lib/libmpv.so.2": "/usr/lib/x86_64-linux-gnu/libmpv.so.2" } }
+    }
+  }
+}

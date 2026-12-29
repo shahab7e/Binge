@@ -11,7 +11,7 @@ export function keyOf(event) {
   return event.key.length === 1 ? event.key.toLowerCase() : event.key;
 }
 
-/** Scrolling glides, unless Windows is set to less motion. */
+/** Scrolling glides, unless the system is set to less motion. */
 export const glide = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 /** Things a web page can do that make no sense in a player: print, reload, save, view source. */

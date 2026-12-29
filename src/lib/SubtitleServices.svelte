@@ -1,5 +1,6 @@
 <!-- Keys and languages for finding subtitles online. Used by Settings and, before the first search, by the player. -->
 <script>
+  import { VAULT } from "./system.js";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { X } from "@lucide/svelte";
@@ -49,7 +50,7 @@
     <div class="service">
       <h3>{name} <KeyHelp service={id} /></h3>
       {#if subs[id]}
-        <p>The key is saved in Windows Credential Manager. <button class="btn quiet" disabled={busy} onclick={() => save(id, "")}>Remove the key</button></p>
+        <p>The key is saved in {VAULT}. <button class="btn quiet" disabled={busy} onclick={() => save(id, "")}>Remove the key</button></p>
       {:else}
         <p class="note">{about}</p>
         <form onsubmit={(e) => (e.preventDefault(), save(id, typed[id]))}>

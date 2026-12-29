@@ -1,4 +1,5 @@
 <script>
+  import { VAULT } from "./system.js";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Folders from "./Folders.svelte";
@@ -80,7 +81,7 @@
     <h2>Posters and details <KeyHelp service="tmdb" /></h2>
     <div>
       {#if hasKey}
-        <p>A TMDB key is saved in Windows Credential Manager.</p>
+        <p>A TMDB key is saved in {VAULT}.</p>
         <button class="btn quiet pull" disabled={busy} onclick={() => save("")}>Remove the key</button>
       {:else if hasKey === false}
         <p class="note">

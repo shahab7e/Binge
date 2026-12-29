@@ -2,13 +2,14 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { ART } from "./system.js";
 import { fromText, nearest } from "./tone.js";
 
 /** Address of a picture. "@..." paths are served by the app, others come from TMDB. */
 export function art(path, size) {
   if (!path) return null;
   if (/^(data|blob):/.test(path)) return path;
-  return path.startsWith("@") ? `http://art.localhost/${path.slice(1)}` : `http://art.localhost/${size}${path}`;
+  return path.startsWith("@") ? ART + path.slice(1) : ART + size + path;
 }
 
 // ---------------------------------------------------------------- the room's colour

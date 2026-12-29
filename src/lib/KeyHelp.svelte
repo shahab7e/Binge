@@ -1,5 +1,6 @@
 <!-- The small question mark beside a key: what it is for, how to get one, and where it goes. -->
 <script>
+  import { VAULT } from "./system.js";
   import { tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { ExternalLink, X } from "@lucide/svelte";
@@ -49,7 +50,7 @@
     <ol>{#each guide.steps as step, i (i)}<li>{step}</li>{/each}</ol>
     <button type="button" class="btn" onclick={() => invoke("open_link", { name: service }).catch((e) => (error = String(e)))}><ExternalLink size={16} />Open {guide.site}</button>
     {#if error}<p class="problem" role="alert">{error}</p>{/if}
-    <p class="safe">Your key stays on this PC, in Windows Credential Manager. It is sent to {guide.name} only.</p>
+    <p class="safe">Your key stays on this PC, in {VAULT}. It is sent to {guide.name} only.</p>
   </div>
 {/if}
 

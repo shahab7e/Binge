@@ -32,7 +32,7 @@
     await ready;
     if (file) play(file, null);
     invoke("player_warm");
-    // Opened from Explorer while Binge is running already.
+    // Opened from the file manager while Binge is running already.
     listen("open-file", ({ payload }) => play(payload, null));
   });
 

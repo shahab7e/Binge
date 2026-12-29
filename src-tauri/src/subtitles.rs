@@ -126,9 +126,29 @@ impl Style {
 
     pub fn apply(&self, mpv: &Mpv) -> Result<()> {
         for (name, value) in self.properties() {
-            mpv.set(name, &value).map_err(|e| format!("{name}: {e}"))?;
+            let done = mpv.set(name, &value);
+            // Linux brings its own mpv, which may be one from before these names.
+            #[cfg(target_os = "linux")]
+            let done = done.or_else(|e| self.apply_older(mpv, name, &value).unwrap_or(Err(e)));
+            done.map_err(|e| format!("{name}: {e}"))?;
+        }
+        #[cfg(target_os = "linux")]
+        if self.background == 0 && mpv.get("sub-border-style").is_none() {
+            mpv.set("sub-back-color", "#00000000")?;
         }
         Ok(())
+    }
+
+    /// The same wish in the words of mpv 0.37. There, a visible back colour is what
+    /// makes the box, and the shadow has a colour of its own.
+    #[cfg(target_os = "linux")]
+    fn apply_older(&self, mpv: &Mpv, name: &str, value: &str) -> Option<Result<()>> {
+        match name {
+            "sub-outline-size" => Some(mpv.set("sub-border-size", value)),
+            "sub-outline-color" => Some(mpv.set("sub-border-color", value)),
+            "sub-border-style" => Some(mpv.set("sub-shadow-color", "#B3000000")),
+            _ => None,
+        }
     }
 }
 
@@ -224,8 +244,24 @@ pub fn fonts() -> Fonts {
     }
 }
 
-/// Names of the font families installed in Windows.
+/// Names of the installed font families.
 fn installed() -> Vec<String> {
+    let mut names = system_fonts();
+    // "@" marks the vertical twin of an East Asian font in Windows.
+    names.retain(|n| !n.is_empty() && !n.starts_with('@') && !BUNDLED.iter().any(|(b, _)| b == n));
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    names
+}
+
+#[cfg(target_os = "linux")]
+fn system_fonts() -> Vec<String> {
+    let list = std::process::Command::new("fc-list").args(["--format", "%{family[0]}\n"]).output();
+    list.map(|l| String::from_utf8_lossy(&l.stdout).lines().map(|n| n.trim().to_string()).collect()).unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn system_fonts() -> Vec<String> {
     use windows_sys::Win32::Graphics::Gdi::{
         EnumFontFamiliesExW, GetDC, ReleaseDC, DEFAULT_CHARSET, LOGFONTW, TEXTMETRICW,
     };
@@ -243,10 +279,6 @@ fn installed() -> Vec<String> {
         EnumFontFamiliesExW(screen, &any, Some(each), &mut names as *mut _ as isize, 0);
         ReleaseDC(std::ptr::null_mut(), screen);
     }
-    // "@" marks the vertical twin of an East Asian font.
-    names.retain(|n| !n.is_empty() && !n.starts_with('@') && !BUNDLED.iter().any(|(b, _)| b == n));
-    names.sort_by_key(|n| n.to_lowercase());
-    names.dedup();
     names
 }
 

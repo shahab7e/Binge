@@ -1,5 +1,7 @@
 mod api;
 mod artwork;
+#[cfg(target_os = "linux")]
+mod awake;
 mod catalog;
 mod identity;
 mod library;
@@ -11,6 +13,10 @@ mod online_subs;
 mod secrets;
 mod shots;
 mod subtitles;
+#[cfg(windows)]
+mod video_window;
+#[cfg(target_os = "linux")]
+#[path = "video_area.rs"]
 mod video_window;
 
 use api::{ArtworkPool, Library};
@@ -74,13 +80,9 @@ const OBSERVED: &[(&str, Kind)] = &[
 ];
 
 /// Picture and sound quality settings live here, in one place.
-fn mpv_options(video: isize, fonts: Option<PathBuf>, cache: PathBuf) -> Vec<(&'static str, String)> {
-    let mut options: Vec<(&'static str, String)> = [
-        ("profile", "high-quality"),
-        ("vo", "gpu-next"),
-        ("gpu-api", "d3d11"),
-        ("hwdec", "d3d11va,auto-safe"),
-        ("target-colorspace-hint", "auto"),
+fn mpv_options(video: Vec<(&'static str, String)>, fonts: Option<PathBuf>, cache: PathBuf) -> Vec<(&'static str, String)> {
+    let mut options = video;
+    let usual = [
         ("keep-open", "yes"),
         ("reset-on-next-file", PER_FILE),
         ("idle", "yes"),
@@ -88,7 +90,7 @@ fn mpv_options(video: isize, fonts: Option<PathBuf>, cache: PathBuf) -> Vec<(&'s
         ("demuxer-max-back-bytes", "100MiB"),
         // Subtitles: pick up files next to the video, prefer Persian.
         ("sub-auto", "fuzzy"),
-        ("sub-file-paths", "subs;subtitles"),
+        ("sub-file-paths", if cfg!(windows) { "subs;subtitles" } else { "subs:subtitles" }),
         ("slang", "fas,per,fa"),
         // Text that is not valid UTF-8 is read as Windows-1256, the encoding of
         // older Persian subtitles. mpv's own guessing gets short files wrong.
@@ -103,11 +105,8 @@ fn mpv_options(video: isize, fonts: Option<PathBuf>, cache: PathBuf) -> Vec<(&'s
         ("load-scripts", "no"),
         ("ytdl", "no"),
         ("terminal", "no"),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name, value.to_string()))
-    .collect();
-    options.push(("wid", video.to_string()));
+    ];
+    options.extend(usual.map(|(name, value)| (name, value.to_string())));
     // The programs that scale and colour the picture take the graphics driver up to
     // a second to build. Kept here, they are built once, not for every film.
     options.push(("gpu-shader-cache", "yes".into()));
@@ -121,6 +120,13 @@ fn mpv_options(video: isize, fonts: Option<PathBuf>, cache: PathBuf) -> Vec<(&'s
     options
 }
 
+/// Linux has libmpv as a package of its own, which the installer asks for.
+#[cfg(target_os = "linux")]
+fn find_libmpv(_: &AppHandle) -> Result<PathBuf, String> {
+    Ok("libmpv.so.2".into())
+}
+
+#[cfg(windows)]
 fn find_libmpv(app: &AppHandle) -> Result<PathBuf, String> {
     let bundled = app.path().resource_dir().ok().map(|dir| dir.join("libmpv-2.dll"));
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("mpv").join("libmpv-2.dll");
@@ -140,12 +146,12 @@ fn find_fonts(app: &AppHandle) -> Option<PathBuf> {
 
 fn start_player(app: &AppHandle, cache: PathBuf) -> Result<Player, String> {
     let window = app.get_webview_window("main").ok_or("the main window is missing")?;
-    let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-    let video = VideoWindow::new(parent)?;
-    let (mpv, rejected) = Mpv::new(&find_libmpv(app)?, &mpv_options(video.id(), find_fonts(app), cache))?;
+    let video = VideoWindow::new(&window)?;
+    let (mpv, rejected) = Mpv::new(&find_libmpv(app)?, &mpv_options(video.options(), find_fonts(app), cache))?;
     for option in rejected {
         eprintln!("mpv rejected an option: {option}");
     }
+    video.attach(&mpv)?;
     for (name, kind) in OBSERVED {
         mpv.observe(name, *kind).map_err(|e| format!("{name}: {e}"))?;
     }
@@ -225,13 +231,21 @@ fn spawn_event_loop(app: AppHandle, mpv: Arc<Mpv>) {
         let mut last_time: Option<Instant> = None;
         let mut paused = false;
         let mut watching = Watching::default();
+        #[cfg(target_os = "linux")]
+        let mut awake = awake::Awake::new();
         loop {
             let Some(event) = mpv.wait(-1.0) else { continue };
             watching.follow(&app, &event);
+            #[cfg(target_os = "linux")]
+            match &event {
+                Event::PlaybackRestart => awake.set(!paused),
+                Event::Property { name, value } if name == "pause" => awake.set(value == &Value::Bool(false) && watching.path.is_some()),
+                Event::EndFile { .. } => awake.set(false),
+                _ => {}
+            }
             match &event {
                 Event::Shutdown => {
-                    // The window thread keeps pumping messages meanwhile, which
-                    // mpv needs in order to close its child window.
+                    video_window::detach(&app);
                     mpv.destroy();
                     app.exit(0);
                     return;
@@ -295,14 +309,14 @@ fn player_warm(player: State<Player>) -> Result<(), String> {
     Ok(())
 }
 
-/// Why a video could not be opened, as far as Windows can tell.
+/// Why a video could not be opened, as far as the system can tell.
 #[tauri::command(async)]
 fn player_why(path: String) -> Option<&'static str> {
     match std::fs::File::open(&path) {
         Ok(_) => None,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some("The file is not there any more, or its drive is not connected."),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some("Windows does not allow this file to be read."),
-        Err(e) if matches!(e.raw_os_error(), Some(32 | 33)) => Some("Another program is using this file."),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some(if cfg!(windows) { "Windows does not allow this file to be read." } else { "You are not allowed to read this file." }),
+        Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => Some("Another program is using this file."),
         Err(_) => Some("The file cannot be reached right now."),
     }
 }
@@ -383,12 +397,12 @@ fn subtitle_fonts() -> subtitles::Fonts {
     subtitles::fonts()
 }
 
-/// A file passed on the command line, e.g. from "Open with" in Explorer.
+/// A file passed on the command line, e.g. from "Open with" in the file manager.
 #[tauri::command]
 fn startup_file() -> Option<String> {
     std::env::args_os()
         .nth(1)
-        .map(PathBuf::from)
+        .and_then(|file| std::path::absolute(file).ok())
         .filter(|path| path.is_file())
         .map(|path| path.to_string_lossy().into_owned())
 }
@@ -408,14 +422,17 @@ fn set_up(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(online_subs::commands::Online::default());
     app.manage(Shots::new(find_libmpv(app.handle())?, cache.join("artwork")));
     app.manage(ArtworkPool::new(app.handle().clone(), Artwork::new(cache.join("artwork"))?));
+    #[cfg(windows)]
     no_browser_keys(app.handle());
     let player = start_player(app.handle(), cache.join("shaders"))?;
     app.manage(player);
     Ok(())
 }
 
+/// WebKit on Linux has none of them.
 /// Ctrl P prints, F5 reloads, Ctrl F finds: keys of the browser part that make no
 /// sense in a player. The page refuses them as well, but not before it is ready.
+#[cfg(windows)]
 fn no_browser_keys(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
     let done = window.with_webview(|view| {
@@ -436,6 +453,19 @@ fn no_browser_keys(app: &AppHandle) {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn say_why(text: &str) {
+    use gtk::prelude::*;
+    eprintln!("{text}");
+    if std::env::var_os("BINGE_DATA").is_none() {
+        let note = gtk::MessageDialog::new(None::<&gtk::Window>, gtk::DialogFlags::MODAL, gtk::MessageType::Error, gtk::ButtonsType::Close, text);
+        note.set_title("Binge");
+        note.run();
+        note.close();
+    }
+}
+
+#[cfg(windows)]
 fn say_why(text: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
     eprintln!("{text}");

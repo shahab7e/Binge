@@ -4,6 +4,7 @@
 //! WebView2 above it can show the controls over live video. mpv keeps its own
 //! swapchain, which is what makes HDR output possible.
 
+use crate::mpv::Mpv;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::{HWND, RECT};
@@ -18,10 +19,10 @@ pub struct VideoWindow {
 }
 
 impl VideoWindow {
-    /// Must be called on the thread that owns `parent`.
-    pub fn new(parent: isize) -> Result<Self, String> {
+    /// Must be called on the thread that owns `window`.
+    pub fn new(window: &tauri::WebviewWindow) -> Result<Self, String> {
         let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-        let parent = parent as HWND;
+        let parent = window.hwnd().map_err(|e| e.to_string())?.0 as HWND;
         let hwnd = unsafe {
             let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
             GetClientRect(parent, &mut rect);
@@ -54,8 +55,21 @@ impl VideoWindow {
         Ok(window)
     }
 
-    pub fn id(&self) -> isize {
-        self.hwnd
+    /// How mpv reaches this window and draws into it.
+    pub fn options(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("profile", "high-quality".into()),
+            ("vo", "gpu-next".into()),
+            ("gpu-api", "d3d11".into()),
+            ("hwdec", "d3d11va,auto-safe".into()),
+            ("target-colorspace-hint", "auto".into()),
+            ("wid", self.hwnd.to_string()),
+        ]
+    }
+
+    /// `wid` has told mpv everything already.
+    pub fn attach(&self, _: &Mpv) -> Result<(), String> {
+        Ok(())
     }
 
     pub fn resize(&self, width: u32, height: u32) {
@@ -90,3 +104,7 @@ impl VideoWindow {
         }
     }
 }
+
+/// The window thread keeps pumping messages while mpv closes, which mpv needs in
+/// order to close its child window.
+pub fn detach(_: &tauri::AppHandle) {}

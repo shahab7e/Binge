@@ -300,7 +300,15 @@ fn walk(root: &Path, unreadable: &mut Vec<PathBuf>) -> Vec<Found> {
     found
 }
 
+/// Two names that differ only in case are two files here.
+#[cfg(not(windows))]
+pub fn path_key(path: &Path) -> String {
+    let parts: Vec<_> = path.components().map(|part| part.as_os_str().to_string_lossy()).filter(|part| part != "/").collect();
+    format!("/{}", parts.join("/"))
+}
+
 /// Windows paths ignore case, doubled separators and one at the end.
+#[cfg(windows)]
 pub fn path_key(path: &Path) -> String {
     let text = path.to_string_lossy().replace('/', "\\");
     // Earlier versions noted long paths in the spelling Windows uses for them.
@@ -316,7 +324,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
 
 pub fn is_inside(path: &Path, folder: &Path) -> bool {
     let (path, folder) = (path_key(path), path_key(folder));
-    path == folder || path.strip_prefix(&folder).is_some_and(|rest| rest.starts_with('\\'))
+    path == folder || path.strip_prefix(folder.trim_end_matches(std::path::MAIN_SEPARATOR)).is_some_and(|rest| rest.starts_with(std::path::MAIN_SEPARATOR))
 }
 
 fn is_video(path: &Path) -> bool {
@@ -684,6 +692,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn similar_folder_names_are_not_nested() {
         assert!(is_inside(Path::new("X:/Films/a.mkv"), Path::new("x:\\films\\")));
         assert!(!is_inside(Path::new("X:/Films2/a.mkv"), Path::new("X:/Films")));
@@ -734,6 +743,18 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
+    fn paths_keep_their_case() {
+        assert!(is_inside(Path::new("/films//a.mkv"), Path::new("/films/")));
+        assert!(is_inside(Path::new("/films/a.mkv"), Path::new("/")));
+        assert!(!is_inside(Path::new("/films2/a.mkv"), Path::new("/films")));
+        assert!(!is_inside(Path::new("/Films/a.mkv"), Path::new("/films")));
+        assert!(!is_inside(Path::new("/films\\a.mkv"), Path::new("/films")));
+        assert_eq!(tidy(Path::new("/films//new/")), PathBuf::from("/films/new"));
+    }
+
+    #[test]
+    #[cfg(windows)]
     fn spelling_of_a_path_does_not_matter() {
         // A library folder may be a whole drive, which ends in a separator.
         assert!(is_inside(Path::new("P:\\Clips\\a.mp4"), Path::new("P:\\\\Clips")));

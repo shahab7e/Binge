@@ -11,9 +11,29 @@ const PAGES: &[(&str, &str)] = &[
 
 #[tauri::command(async)]
 pub fn open_link(name: String) -> Result<(), String> {
+    let (_, address) = PAGES.iter().find(|(known, _)| *known == name).ok_or("there is no such page")?;
+    show(address)
+}
+
+#[cfg(target_os = "linux")]
+fn show(address: &str) -> Result<(), String> {
+    let mut opener = std::process::Command::new("xdg-open");
+    opener.arg(address);
+    // An AppImage brings libraries of its own, which the browser must not pick up.
+    if std::env::var_os("APPIMAGE").is_some() {
+        for name in ["LD_LIBRARY_PATH", "GTK_PATH", "GDK_PIXBUF_MODULE_FILE", "GIO_MODULE_DIR", "GIO_EXTRA_MODULES", "GSETTINGS_SCHEMA_DIR", "GTK_EXE_PREFIX", "GTK_DATA_PREFIX", "GTK_IM_MODULE_FILE"] {
+            opener.env_remove(name);
+        }
+    }
+    let mut running = opener.spawn().map_err(|_| "the browser could not be opened")?;
+    std::thread::spawn(move || running.wait());
+    Ok(())
+}
+
+#[cfg(windows)]
+fn show(address: &str) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let (_, address) = PAGES.iter().find(|(known, _)| *known == name).ok_or("there is no such page")?;
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (verb, address) = (wide("open"), wide(address));
     // Anything above 32 means that a browser was found.

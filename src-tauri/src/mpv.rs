@@ -1,7 +1,8 @@
-//! Thin, safe-ish wrapper around libmpv, loaded at runtime from `libmpv-2.dll`.
+//! Thin, safe-ish wrapper around libmpv, loaded at runtime: `libmpv-2.dll` next to
+//! the app on Windows, the `libmpv.so.2` of the system on Linux.
 //!
-//! The DLL is loaded with `libloading` instead of being linked, because the
-//! published Windows builds ship a MinGW import library.
+//! It is loaded with `libloading` instead of being linked, because the published
+//! Windows builds ship a MinGW import library.
 
 use libloading::Library;
 use serde::Serialize;
@@ -171,7 +172,19 @@ impl Mpv {
         if *alive { Ok(alive) } else { Err("the player has been closed".into()) }
     }
 
-    fn describe(&self, rc: c_int) -> String {
+    #[cfg(target_os = "linux")]
+    pub fn handle(&self) -> *mut c_void {
+        self.handle
+    }
+
+    /// A function of libmpv that only one system needs.
+    #[cfg(target_os = "linux")]
+    pub fn symbol(&self, name: &str) -> Result<*mut c_void, String> {
+        let found = unsafe { self.api._lib.get::<*mut c_void>(name.as_bytes()) };
+        found.map(|f| *f).map_err(|e| format!("{name} is missing from libmpv: {e}"))
+    }
+
+    pub fn describe(&self, rc: c_int) -> String {
         unsafe { text((self.api.error_string)(rc)) }
     }
 
@@ -287,6 +300,9 @@ impl Mpv {
 
 /// Long paths come back with a `\\?\` in front, a spelling nothing else here uses.
 fn usual_path(path: String) -> String {
+    if !cfg!(windows) {
+        return path;
+    }
     if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
         return format!(r"\\{share}");
     }
@@ -308,6 +324,7 @@ unsafe fn text(ptr: *const c_char) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    #[cfg(windows)]
     fn long_paths_have_their_usual_spelling() {
         let of = |p: &str| super::usual_path(p.to_string());
         assert_eq!(of(r"\\?\C:\a\b.mkv"), r"C:\a\b.mkv");

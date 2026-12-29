@@ -64,8 +64,11 @@ impl Shots {
         player.open(video)?;
         if player.0.get("video-params/gamma").is_some_and(|g| g == "pq" || g == "hlg") {
             // HDR needs proper tone mapping; plain scaling leaves false colours.
-            player = Hidden::new(&self.dll, percent, "gpu=w=960:h=540")?;
-            player.open(video)?;
+            // Without a graphics card that can do it, false colours are still better than none.
+            let toned = Hidden::new(&self.dll, percent, "gpu=w=960:h=540")?;
+            if toned.open(video).is_ok() {
+                player = toned;
+            }
         }
         let _ = std::fs::remove_file(into);
         player.0.command(&["screenshot-to-file".into(), into.to_string_lossy().into_owned(), "video".into()])?;
@@ -98,7 +101,7 @@ impl Hidden {
             ("pause", "yes".into()),
             ("idle", "yes".into()),
             // Setting up the graphics card is not worth it for a look at one frame.
-            ("hwdec", if filter.is_empty() { "no" } else { "d3d11va-copy" }.into()),
+            ("hwdec", if filter.is_empty() { "no" } else { if cfg!(windows) { "d3d11va-copy" } else { "auto-copy-safe" } }.into()),
             ("hr-seek", "no".into()),
             ("start", format!("{percent}%")),
             ("vf", filter.into()),

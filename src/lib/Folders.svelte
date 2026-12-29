@@ -1,5 +1,6 @@
 <!-- The folders the library is made of. -->
 <script>
+  import { SHARE } from "./system.js";
   import { onMount } from "svelte";
   import { videoDir } from "@tauri-apps/api/path";
   import { open } from "@tauri-apps/plugin-dialog";
@@ -51,7 +52,7 @@
 <div class="add">
   <button class="btn" onclick={pick}><FolderPlus size={18} />Add a folder</button>
   <form onsubmit={(e) => (e.preventDefault(), typed.trim() && add(typed))}>
-    <input class="field" bind:value={typed} dir="ltr" spellcheck="false" aria-label="Network folder" placeholder="\\server\films" />
+    <input class="field" bind:value={typed} dir="ltr" spellcheck="false" aria-label="Network folder" placeholder={SHARE} />
     <button class="btn" disabled={!typed.trim()}>Add network folder</button>
   </form>
   <button class="btn quiet" disabled={!!main.progress || !folders?.length} onclick={() => main.refresh()}>
