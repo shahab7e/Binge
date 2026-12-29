@@ -31,6 +31,7 @@
   let menu = $state(null); // a key of MENUS
   let fullscreen = $state(false);
   let scrub = $state(null); // seconds while dragging the timeline
+  let aim = $state(null); // seconds that were chosen, until the picture has arrived there
   let hover = $state(null); // { x, seconds } under the pointer
   let stats = $state(null);
   let episodes = $state.raw([]);
@@ -39,13 +40,13 @@
   let own = $state.raw([]); // subtitle files that were added to this video
   let problem = $state(null); // about a subtitle file; playback goes on
   let said = $state(null); // a short word about what a key has just done
-  let hideTimer, saidTimer;
+  let hideTimer, saidTimer, aimTimer;
 
   const MENUS = { audio: "Audio", subs: "Subtitles", find: "Find subtitles", style: "Subtitle style", video: "Video", info: "Playback info" };
 
   let name = $derived(now.title ?? now.path.split(/[\\/]/).pop());
   let duration = $derived(props["duration"] ?? 0);
-  let position = $derived(scrub ?? props["time-pos"] ?? 0);
+  let position = $derived(scrub ?? aim ?? props["time-pos"] ?? 0);
   let tracks = $derived(parse(props["track-list"]));
   let audio = $derived(tracks.filter((t) => t.type === "audio").map(describe));
   let subs = $derived(tracks.filter((t) => t.type === "sub").map(describe));
@@ -91,9 +92,16 @@
   }
 
   function onEvent({ payload }) {
-    if (payload.kind === "property") props[payload.name] = payload.value;
+    if (payload.kind === "property") {
+      props[payload.name] = payload.value;
+      if (payload.name === "eof-reached" && payload.value) aim = null;
+    }
     else if (payload.kind === "file-loaded") loaded = true;
-    else if (payload.kind === "playback-restart") pictured = loaded;
+    else if (payload.kind === "playback-restart") {
+      pictured = loaded;
+      // After several quick choices the first ones arrive too, and are not meant any more.
+      if (aim !== null && Math.abs(props["time-pos"] - aim) < 2) aim = null;
+    }
     else if (payload.kind === "problem") say(payload.text);
     else if (payload.kind === "end-file" && payload.reason === "error") {
       const why = `This video could not be played: ${payload.error}.`;
@@ -131,6 +139,7 @@
       clearInterval(poll);
       clearTimeout(hideTimer);
       clearTimeout(saidTimer);
+      clearTimeout(aimTimer);
       unlisten?.();
       command("stop");
     };
@@ -186,7 +195,7 @@
     if (menu) menu = null;
     else togglePause();
   }
-  const seekBy = (seconds) => command("seek", seconds, "relative+exact");
+  const seekBy = (seconds) => ((aim = null), command("seek", seconds, "relative+exact"));
   const setVolume = (value) => set("volume", Math.max(0, Math.min(100, value)));
   const toggleMute = () => set("mute", props["mute"] ? "no" : "yes");
 
@@ -247,8 +256,12 @@
     if (menu === "info") stats = (await invoke("player_stats")).values;
   }
   function commitScrub(event) {
-    command("seek", event.target.value, "absolute");
+    // Until the player reports the new place, the old one would show for a moment.
+    aim = Number(event.target.value);
     scrub = null;
+    clearTimeout(aimTimer);
+    aimTimer = setTimeout(() => (aim = null), 6000);
+    command("seek", aim, "absolute");
   }
   function point(event) {
     const box = event.currentTarget.getBoundingClientRect();
