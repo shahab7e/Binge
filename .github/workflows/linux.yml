@@ -93,7 +93,7 @@ jobs:
         run: |
           if command -v apt-get; then
             apt-get update; export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y --no-install-recommends xvfb openbox imagemagick wmctrl sway grim ca-certificates libgpg-error0 dbus dbus-x11 fonts-dejavu-core libgl1-mesa-dri libegl1 libgles2 libgl1
+            apt-get install -y --no-install-recommends xvfb openbox imagemagick wmctrl sway grim ca-certificates libgpg-error0 libasound2t64 dbus dbus-x11 fonts-dejavu-core libgl1-mesa-dri libegl1 libgles2 libgl1
             if [ "${{ matrix.what }}" = deb ]; then apt-get install -y ./packages/*.deb; fi
           else
             dnf install -y xorg-x11-server-Xvfb openbox ImageMagick wmctrl sway grim dbus-daemon dejavu-sans-fonts mesa-dri-drivers mesa-libEGL mesa-libGL procps-ng
