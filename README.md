@@ -35,7 +35,7 @@ Your films deserve better than a folder full of `Movie.2160p.BluRay.x265-GROUP.m
   <tr><td><img src="docs/home.jpg" alt="Home screen with Continue watching"></td><td><img src="docs/series.jpg" alt="A series page with seasons and episodes"></td></tr>
   <tr><td><img src="docs/films.jpg" alt="Film library as a wall of posters"></td><td><img src="docs/player.jpg" alt="Player controls with size, zoom and speed over the film"></td></tr>
 </table>
-<p align="center"><sub>Films, people and artwork in these pictures are invented.</sub></p>
+<p align="center"><sub>Artwork from TMDB. Posters and stills belong to their owners and only show how a library looks. Binge comes without any films.</sub></p>
 
 ## Get it
 
