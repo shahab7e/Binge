@@ -10,8 +10,8 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, WebviewWindow};
 
 #[repr(C)]
@@ -60,6 +60,10 @@ thread_local! {
 }
 /// A frame has been asked for and is not drawn yet.
 static ASKED: AtomicBool = AtomicBool::new(false);
+/// Milliseconds the last frame took to draw.
+static TOOK: AtomicU64 = AtomicU64::new(0);
+/// Drawing that takes longer than this leaves the page too little time.
+const LONG: u64 = 14;
 
 pub struct VideoWindow;
 
@@ -90,7 +94,9 @@ impl VideoWindow {
             ASKED.store(false, Ordering::SeqCst);
             SCREEN.with_borrow(|screen| {
                 if let Some(screen) = screen {
+                    let begun = Instant::now();
                     screen.draw(area);
+                    TOOK.store(begun.elapsed().as_millis() as u64, Ordering::Relaxed);
                 }
             });
             glib::Propagation::Stop
@@ -146,7 +152,9 @@ impl VideoWindow {
             }
             if slow {
                 // The best scaling would keep the processor so busy that the page stands still.
-                mpv.command(&["apply-profile".into(), "fast".into()])?;
+                for (name, value) in [("scale", "bilinear"), ("cscale", "bilinear"), ("dscale", "bilinear"), ("deband", "no"), ("dither", "no"), ("correct-downscaling", "no"), ("linear-downscaling", "no"), ("sigmoid-upscaling", "no"), ("hdr-compute-peak", "no")] {
+                    let _ = mpv.set(name, value);
+                }
             }
             set_callback(context, frame_ready, null_mut());
             SCREEN.set(Some(Screen {
@@ -206,13 +214,24 @@ unsafe extern "C" fn frame_ready(_: *mut c_void) {
         return;
     }
     glib::MainContext::default().invoke_with_priority(glib::Priority::DEFAULT, || {
-        // Cleared here as well: a hidden window draws nothing, and would never ask again.
-        ASKED.store(false, Ordering::SeqCst);
-        AREA.with_borrow(|area| {
-            if let Some(area) = area {
-                area.queue_render();
-            }
-        });
+        // Slow drawing would follow slow drawing without a gap. The page, which shares
+        // this thread, gets as long a turn as the film; mpv leaves out frames instead.
+        let long = TOOK.load(Ordering::Relaxed);
+        if long > LONG {
+            glib::timeout_add_local_once(Duration::from_millis(long.min(250)), draw_next);
+        } else {
+            draw_next();
+        }
+    });
+}
+
+fn draw_next() {
+    // Cleared here as well: a hidden window draws nothing, and would never ask again.
+    ASKED.store(false, Ordering::SeqCst);
+    AREA.with_borrow(|area| {
+        if let Some(area) = area {
+            area.queue_render();
+        }
     });
 }
 
