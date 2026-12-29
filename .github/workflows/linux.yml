@@ -37,3 +37,76 @@ jobs:
           ls -la packages; dpkg -I packages/*.deb; dpkg -c packages/*.deb; dpkg --fsys-tarfile packages/*.deb | tar -xO --wildcards '*.desktop'
       - uses: actions/upload-artifact@v4
         with: { name: packages, path: packages, retention-days: 7 }
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg && bash tests/clips.sh clips
+      - uses: actions/upload-artifact@v4
+        with: { name: clips, path: clips, retention-days: 7 }
+
+  use:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: packages }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ./packages/*.deb
+          sudo apt-get install -y --no-install-recommends webkit2gtk-driver xvfb openbox imagemagick xdotool wmctrl ffmpeg dbus-x11 fonts-dejavu-core sway grim
+      - uses: actions/download-artifact@v4
+        with: { name: clips, path: clips }
+      - name: Use it like a person
+        run: |
+          Xvfb :99 -screen 0 1600x900x24 & sleep 2
+          export DISPLAY=:99 GDK_BACKEND=x11; openbox & sleep 1
+          dbus-run-session -- node tests/linux.mjs /usr/bin/binge clips results/use
+      - name: On X11
+        if: always()
+        run: dbus-run-session -- bash tests/smoke.sh /usr/bin/binge clips results/deb x11
+      - name: On Wayland
+        if: always()
+        run: dbus-run-session -- bash tests/smoke.sh /usr/bin/binge clips results/deb wayland
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: seen-use, path: "results/**/*.*", retention-days: 7 }
+
+  elsewhere:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: "debian:13", what: deb }
+          - { on: "ubuntu:26.04", what: deb }
+          - { on: "fedora:43", what: rpm }
+          - { on: "ubuntu:24.04", what: AppImage }
+          - { on: "debian:13", what: AppImage }
+          - { on: "fedora:43", what: AppImage }
+    container: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: packages }
+      - name: Set up
+        run: |
+          if command -v apt-get; then
+            apt-get update; export DEBIAN_FRONTEND=noninteractive
+            apt-get install -y --no-install-recommends xvfb openbox imagemagick wmctrl ffmpeg dbus dbus-x11 fonts-dejavu-core libgl1-mesa-dri libegl1 libgles2 libgl1
+            [ "${{ matrix.what }}" = deb ] && apt-get install -y ./packages/*.deb
+          else
+            dnf install -y xorg-x11-server-Xvfb openbox ImageMagick wmctrl ffmpeg-free dbus-daemon dejavu-sans-fonts mesa-dri-drivers mesa-libEGL mesa-libGL procps-ng
+            [ "${{ matrix.what }}" = rpm ] && dnf install -y ./packages/*.rpm
+          fi
+          echo "program=/usr/bin/binge" >> $GITHUB_ENV
+          if [ "${{ matrix.what }}" = AppImage ]; then
+            chmod +x packages/*.AppImage; cd packages; ./*.AppImage --appimage-extract > /dev/null
+            echo "program=$PWD/squashfs-root/AppRun" >> $GITHUB_ENV
+          fi
+      - uses: actions/download-artifact@v4
+        with: { name: clips, path: clips }
+      - run: dbus-run-session -- bash tests/smoke.sh "$program" clips results x11
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "seen-${{ matrix.what }}-${{ strategy.job-index }}", path: "results/*.*", retention-days: 7 }

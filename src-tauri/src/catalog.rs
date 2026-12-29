@@ -384,8 +384,10 @@ mod tests {
 
     #[test]
     fn folders_are_named_below_the_library_folder() {
-        assert_eq!(first_folder(r"X:\lib\Course\Part 1\a.mp4", r"X:\lib").as_deref(), Some("Course"));
-        assert_eq!(first_folder(r"X:\lib\a.mp4", r"X:\lib"), None);
+        let (root, separator) = if cfg!(windows) { ("X:\\lib", "\\") } else { ("/lib", "/") };
+        let file = |parts: &[&str]| [&[root], parts].concat().join(separator);
+        assert_eq!(first_folder(&file(&["Course", "Part 1", "a.mp4"]), root).as_deref(), Some("Course"));
+        assert_eq!(first_folder(&file(&["a.mp4"]), root), None);
     }
 
     #[test]

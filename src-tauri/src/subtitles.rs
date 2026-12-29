@@ -337,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_lists_its_fonts() {
-        assert!(installed().iter().any(|n| n == "Tahoma" || n == "Arial"));
+    fn the_system_lists_its_fonts() {
+        assert!(installed().iter().any(|n| ["Tahoma", "Arial", "DejaVu Sans"].contains(&n.as_str())));
     }
 }
