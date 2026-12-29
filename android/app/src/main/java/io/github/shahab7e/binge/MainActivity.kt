@@ -177,7 +177,13 @@ class MainActivity : Activity() {
             adapter.set(shelves)
             if (page != null) return
             if (none) empty.getChildAt(2).requestFocus()
-            else focus()
+            else if (seen) {
+                // After a film, Home begins at its top again, with what was just watched.
+                seen = false
+                currentFocus?.clearFocus()
+                rows.scrollToPosition(0)
+                rows.post { rows.post { rows.layoutManager?.findViewByPosition(0)?.getFocusables(View.FOCUS_DOWN)?.firstOrNull { it.isClickable }?.requestFocus() ?: focus() } }
+            } else focus()
         }
 
         /** Something always has the focus, or the remote control would do nothing. */
@@ -324,7 +330,9 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private var seen = false
     private fun play(card: Card, path: String, fromStart: Boolean = false) {
+        seen = true
         if (!card.show) return PlayerActivity.start(this, listOf(path to card.title), fromStart = fromStart)
         app.ask({ Core.call("details", "id" to card.id) as JSONObject }) { d ->
             val episodes = d.getJSONArray("files").objects().map(::Film)
