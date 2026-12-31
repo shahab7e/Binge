@@ -27,6 +27,8 @@ object Look {
     val ON_PAPER = Color.rgb(30, 27, 18)
     val GILT = Color.rgb(232, 203, 136)
     val WARN = Color.rgb(240, 180, 120)
+    /** The tint of the room that is on show. */
+    var tone = Tone.NONE
 
     lateinit var regular: Typeface
     lateinit var medium: Typeface
@@ -71,9 +73,9 @@ fun Context.label(text: String = "", size: Float = 16f, color: Int = Look.INK, f
 private fun plate(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
 
 /** "4K" and "HDR" in a small box. */
-fun Context.chip(text: String) = label(text, 12.5f, Look.INK, Look.medium).apply {
-    setPadding(dp(7), dp(3), dp(7), dp(3))
-    background = plate(Color.argb(56, 255, 255, 255), dp(5).toFloat())
+fun Context.chip(text: String) = label(text, 11f, Look.INK, Look.medium).apply {
+    setPadding(dp(6), dp(2), dp(6), dp(2.5))
+    background = plate(ink(15), dp(4).toFloat())
 }
 
 /** A name with a softer line below it. */
@@ -82,41 +84,95 @@ fun two(name: String, about: String) = android.text.SpannableStringBuilder(name)
     append("\n")
     val from = length
     append(about)
-    setSpan(android.text.style.RelativeSizeSpan(0.82f), from, length, 0)
+    setSpan(android.text.style.RelativeSizeSpan(0.84f), from, length, 0)
 }
 
-fun Context.button(text: String, press: (View) -> Unit) = label(text, 16f, Look.INK, Look.medium).apply {
+/** White, as strong as `percent` says. */
+fun ink(percent: Int) = Color.argb(percent * 255 / 100, 248, 248, 250)
+
+private fun plate(color: Int, radius: Float, line: Int = 0) = GradientDrawable().apply { setColor(color); cornerRadius = radius; if (line != 0) setStroke(2, line) }
+
+/** The golden ring around whatever the remote control is on, with a small gap, as in the desktop version. */
+const val GAP = 4.5f
+fun Context.ring(radius: Float, oval: Boolean = false) = GradientDrawable().apply {
+    if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(radius + GAP).toFloat()
+    setColor(Color.TRANSPARENT)
+    setStroke(dp(2.2f), Look.GILT)
+}
+
+enum class Kind { MAIN, PLAIN, QUIET, FIELD, CHOSEN }
+
+/** The plate of a button. Around it is room for the ring, so the view is a little larger than it looks. */
+fun View.dress(kind: Kind, radius: Float = 8f, oval: Boolean = false) {
+    fun inside(color: Int, line: Int = 0) = android.graphics.drawable.InsetDrawable(plate(color, dp(radius).toFloat(), line).apply { if (oval) shape = GradientDrawable.OVAL }, dp(GAP))
+    val (rest, on) = when (kind) {
+        Kind.MAIN, Kind.CHOSEN -> inside(Look.PAPER) to inside(Color.WHITE)
+        Kind.PLAIN -> inside(ink(15)) to inside(ink(26))
+        Kind.QUIET -> inside(Color.TRANSPARENT) to inside(ink(13))
+        Kind.FIELD -> inside(Look.tone.band, Look.tone.band3) to inside(Look.tone.band2, Look.tone.band3)
+    }
+    background = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), android.graphics.drawable.LayerDrawable(arrayOf(context.ring(radius, oval), on)))
+        addState(intArrayOf(), rest)
+    }
+}
+
+fun Context.icon(id: Int, size: Number = 16, color: Int = Look.INK): android.graphics.drawable.Drawable = getDrawable(id)!!.mutate().apply { setTint(color); setBounds(0, 0, dp(size), dp(size)) }
+
+fun Context.button(text: String, kind: Kind = Kind.PLAIN, icon: Int = 0, press: (View) -> Unit) = label(text, if (kind == Kind.MAIN) 14.5f else 13.5f, Look.INK, Look.medium).apply {
+    val dark = kind == Kind.MAIN || kind == Kind.CHOSEN
     isFocusable = true
     isFocusableInTouchMode = false
     isClickable = true
-    gravity = Gravity.CENTER
-    setPadding(dp(22), dp(12), dp(22), dp(12))
-    background = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_focused), plate(Look.PAPER, dp(12).toFloat()))
-        addState(intArrayOf(), plate(Color.argb(38, 255, 255, 255), dp(12).toFloat()))
+    gravity = Gravity.CENTER_VERTICAL
+    dress(kind, if (kind == Kind.MAIN) 9f else 8f)
+    val (x, y) = if (kind == Kind.MAIN) 16 to 9 else 12 to 7
+    setPadding(dp(x + GAP), dp(y + GAP), dp(x + GAP + if (kind == Kind.MAIN) 2 else 0), dp(y + GAP))
+    if (dark) setTextColor(Look.ON_PAPER)
+    if (icon != 0) {
+        setCompoundDrawables(icon(icon, if (kind == Kind.MAIN) 14 else 15, if (dark) Look.ON_PAPER else Look.INK), null, null, null)
+        compoundDrawablePadding = dp(7)
     }
-    setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()), intArrayOf(Look.ON_PAPER, Look.INK)))
+    setOnClickListener(press)
+}
+
+/** A button that shows only an icon. `name` is for screen readers. */
+fun Context.iconButton(icon: Int, name: String, kind: Kind = Kind.PLAIN, side: Number = 31, size: Number = 16, oval: Boolean = false, press: (View) -> Unit) = android.widget.ImageView(this).apply {
+    contentDescription = name
+    isFocusable = true
+    isFocusableInTouchMode = false
+    isClickable = true
+    dress(kind, 9f, oval)
+    setImageDrawable(icon(icon, size, if (kind == Kind.MAIN) Look.ON_PAPER else Look.INK))
+    val around = ((side.toFloat() - size.toFloat()) / 2 + GAP)
+    setPadding(dp(around), dp(around), dp(around), dp(around))
+    val whole = dp(side.toFloat() + 2 * GAP)
+    layoutParams = LinearLayout.LayoutParams(whole, whole)
     setOnClickListener(press)
 }
 
 fun Context.field(hint: String, secret: Boolean = false) = EditText(this).apply {
     this.hint = hint
-    textSize = 16f
+    textSize = 13.5f
     setTextColor(Look.INK)
-    setHintTextColor(Look.SOFT)
+    setHintTextColor(Look.tone.ink2)
     isSingleLine = true
     inputType = android.text.InputType.TYPE_CLASS_TEXT or if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI
     typeface = Look.regular // after the kind of input, which sets a font of its own for passwords
-    setPadding(dp(16), dp(11), dp(16), dp(11))
-    background = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_focused), plate(Color.argb(46, 255, 255, 255), dp(12).toFloat()).apply { setStroke(dp(2), Look.GILT) })
-        addState(intArrayOf(), plate(Color.argb(26, 255, 255, 255), dp(12).toFloat()))
-    }
+    dress(Kind.FIELD)
+    setPadding(dp(11 + GAP), dp(7 + GAP), dp(11 + GAP), dp(7 + GAP))
 }
 
-fun Context.column(vararg views: View, gap: Int = 0) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; views.forEach { put(it, gap = gap) } }
-fun Context.line(vararg views: View, gap: Int = 10) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; views.forEach { put(it, gap = gap) } }
+fun Context.column(vararg views: View, gap: Number = 0) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; views.forEach { put(it, gap = gap) } }
+fun Context.line(vararg views: View, gap: Number = 10) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; views.forEach { put(it, gap = gap) } }
 
-fun LinearLayout.put(view: View, width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, gap: Int = 0) {
-    addView(view, LinearLayout.LayoutParams(width, height).apply { if (childCount > 0) if (orientation == LinearLayout.VERTICAL) topMargin = dp(gap) else marginStart = dp(gap) })
+fun LinearLayout.put(view: View, width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, gap: Number = 0) {
+    // An icon button knows its own size.
+    val own = view.layoutParams?.takeIf { view is android.widget.ImageView && width == ViewGroup.LayoutParams.WRAP_CONTENT }
+    addView(view, LinearLayout.LayoutParams(own?.width ?: width, own?.height ?: height).apply { if (childCount > 0) if (orientation == LinearLayout.VERTICAL) topMargin = dp(gap) else marginStart = dp(gap) })
+}
+/** Views with room for the ring stand a little further left, so that what one sees lines up with the text. */
+fun LinearLayout.flush(view: View, width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, gap: Number = 0) {
+    put(view, width, height, gap)
+    (view.layoutParams as LinearLayout.LayoutParams).marginStart = -dp(GAP)
 }

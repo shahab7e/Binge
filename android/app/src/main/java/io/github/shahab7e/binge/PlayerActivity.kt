@@ -58,7 +58,11 @@ class PlayerActivity : Activity() {
     private lateinit var surface: SurfaceView
     private lateinit var frame: FrameLayout
     private lateinit var captions: SubtitleView
-    private lateinit var controls: View
+    private lateinit var top: View
+    private lateinit var controls: LinearLayout
+    private lateinit var go: android.widget.ImageView
+    private lateinit var before: View
+    private lateinit var after: View
     private lateinit var name: android.widget.TextView
     private lateinit var time: android.widget.TextView
     private lateinit var whole: android.widget.TextView
@@ -298,35 +302,53 @@ class PlayerActivity : Activity() {
         frame.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) frame.post { fit(player.videoSize) } }
         captions = SubtitleView(this).apply {
             setStyle(CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, Look.subtitles))
-            setFractionalTextSize(0.058f)
+            setFractionalTextSize(App.SIZES[app.letters].second)
             setBottomPaddingFraction(0.06f)
         }
-        name = label("", 24f, face = Look.medium)
-        time = label("0:00", 16f)
-        whole = label("", 16f, Look.SOFT)
+        // Neutral black here, not the tint of the room: a colour beside the picture would change how it looks.
+        name = label("", 16f, face = Look.medium)
+        top = name.apply {
+            setPadding(dp(28), dp(20), dp(28), dp(44))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(168, 0, 0, 0), Color.TRANSPARENT))
+            visibility = View.GONE
+        }
+        time = label("0:00", 13f)
+        whole = label("", 13f)
         bar = Timeline(this)
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(time, LinearLayout.LayoutParams(dp(84), WRAP_CONTENT))
-            addView(bar, LinearLayout.LayoutParams(0, dp(22), 1f))
-            addView(whole.apply { gravity = Gravity.END }, LinearLayout.LayoutParams(dp(84), WRAP_CONTENT))
+            addView(time, LinearLayout.LayoutParams(dp(56), WRAP_CONTENT))
+            addView(bar, LinearLayout.LayoutParams(0, dp(16), 1f))
+            addView(whole.apply { gravity = Gravity.END }, LinearLayout.LayoutParams(dp(56), WRAP_CONTENT))
         }
-        val hint = label("▲ Sound and subtitles      ◀ ▶ 10 seconds, hold for more      OK Pause", 13f, Look.SOFT)
+        go = iconButton(R.drawable.i_pause_full, "Pause", Kind.MAIN, 38, 16, oval = true) { toggle() }
+        before = iconButton(R.drawable.i_skip_back, "Previous episode", Kind.QUIET, size = 15) { step(-1) }
+        after = iconButton(R.drawable.i_skip_forward, "Next episode", Kind.QUIET, size = 15) { step(1) }
+        val buttons = FrameLayout(this).apply {
+            addView(line(
+                before, iconButton(R.drawable.i_rotate_ccw, "Back 10 seconds", Kind.QUIET, size = 15) { jump(-1, 0) }, go,
+                iconButton(R.drawable.i_rotate_cw, "Forward 10 seconds", Kind.QUIET, size = 15) { jump(1, 0) }, after, gap = 2,
+            ), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+            addView(line(
+                iconButton(R.drawable.i_audio_lines, "Audio", Kind.QUIET, size = 15) { audio() }, iconButton(R.drawable.i_captions, "Subtitles", Kind.QUIET, size = 15) { subtitles() },
+                iconButton(R.drawable.i_info, "Playback info", Kind.QUIET, size = 15) { info() }, gap = 0,
+            ), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        }
         controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(52), dp(90), dp(52), dp(34))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(224, 0, 0, 0), Color.argb(130, 0, 0, 0), Color.TRANSPARENT))
-            addView(name)
-            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
-            addView(hint, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+            setPadding(dp(28), dp(54), dp(28), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(214, 0, 0, 0), Color.argb(128, 0, 0, 0), Color.TRANSPARENT))
+            addView(row)
+            addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(5) })
             visibility = View.GONE
         }
         frame.addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        frame.addView(top, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
         frame.addView(captions, MATCH_PARENT, MATCH_PARENT)
-        note = label("", 18f, lines = 4).apply {
+        note = label("", 14f, lines = 4).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(14), dp(24), dp(14))
-            background = GradientDrawable().apply { setColor(Color.argb(225, 24, 26, 34)); cornerRadius = dp(14).toFloat() }
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply { setColor(Color.argb(230, 24, 24, 26)); cornerRadius = dp(8).toFloat() }
             visibility = View.GONE
         }
         frame.addView(note, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
@@ -341,16 +363,18 @@ class PlayerActivity : Activity() {
 
     private fun say(text: String?) { note.text = text; note.visibility = if (text == null) View.GONE else View.VISIBLE }
 
-    private val hide = Runnable { if (panel == null && player.isPlaying) cover(false) else show() }
+    private val hide = Runnable { if (panel == null && player.isPlaying) cover(false) else if (panel == null) show() }
     /** Subtitles move up while the controls are there, so neither hides the other. */
     private fun cover(on: Boolean) {
+        if (!on && controls.hasFocus()) frame.requestFocus()
         controls.visibility = if (on) View.VISIBLE else View.GONE
-        captions.setBottomPaddingFraction(if (on) 0.27f else 0.06f)
+        top.visibility = controls.visibility
+        captions.setBottomPaddingFraction(if (on) 0.25f else 0.06f)
     }
     private fun show() {
         cover(true)
         main.removeCallbacks(hide)
-        main.postDelayed(hide, 3200)
+        main.postDelayed(hide, if (controls.hasFocus()) 6000 else 3200)
         draw()
     }
 
@@ -370,6 +394,9 @@ class PlayerActivity : Activity() {
         if (controls.visibility != View.VISIBLE) return
         val at = aim ?: player.currentPosition
         val all = player.duration.takeIf { it > 0 } ?: 0
+        val plays = player.playWhenReady
+        if (go.tag != plays) { go.tag = plays; go.setImageDrawable(icon(if (plays) R.drawable.i_pause_full else R.drawable.i_play_full, 16, Look.ON_PAPER)); go.contentDescription = if (plays) "Pause" else "Play" }
+        for ((view, there) in listOf(before to (index > 0), after to (index + 1 < paths.size))) { view.visibility = if (paths.size > 1) View.VISIBLE else View.GONE; view.alpha = if (there) 1f else 0.4f }
         time.text = clock(at)
         whole.text = if (all > 0) clock(all) else ""
         bar.set(if (all > 0) at.toFloat() / all else 0f, if (all > 0) player.bufferedPosition.toFloat() / all else 0f, !player.playWhenReady)
@@ -382,11 +409,11 @@ class PlayerActivity : Activity() {
         private var paused = false
         fun set(at: Float, ahead: Float, paused: Boolean) { if (at != this.at || ahead != this.ahead || paused != this.paused) { this.at = at; this.ahead = ahead; this.paused = paused; invalidate() } }
         override fun onDraw(canvas: android.graphics.Canvas) {
-            val (r, y) = dp(3).toFloat() to height / 2f
+            val (r, y) = dp(1.8f).toFloat() to height / 2f
             fun part(to: Float, color: Int) { paint.color = color; canvas.drawRoundRect(0f, y - r, width * to.coerceIn(0f, 1f), y + r, r, r, paint) }
             part(1f, Color.argb(60, 255, 255, 255)); part(ahead, Color.argb(70, 255, 255, 255)); part(at, Look.GILT)
             paint.color = if (paused) Look.PAPER else Color.WHITE
-            canvas.drawCircle((width * at).coerceIn(dp(8).toFloat(), width - dp(8).toFloat()), y, dp(8).toFloat(), paint)
+            canvas.drawCircle((width * at).coerceIn(dp(5).toFloat(), width - dp(5).toFloat()), y, dp(5).toFloat(), paint)
         }
     }
 
@@ -394,14 +421,21 @@ class PlayerActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (panel != null) return if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) { closePanel(); true } else super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (controls.hasFocus() && event.keyCode in MOVES) {
+            // Among the buttons the keys go from one to the next. Up leads back to the film.
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) { if (!down) cover(false); return true }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (down) { frame.requestFocus(); show() }; return true }
+            if (down) show()
+            return super.dispatchKeyEvent(event)
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> if (down) jump(-1, event.repeatCount)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down) jump(1, event.repeatCount)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (down && event.repeatCount == 0) { if (player.playbackState == Player.STATE_IDLE) { say(null); player.prepare() }; player.playWhenReady = !player.playWhenReady; show() }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (down && event.repeatCount == 0) toggle()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (down) { player.play(); show() }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> if (down) { player.pause(); show() }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_INFO -> if (down && event.repeatCount == 0) openPanel()
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (down) show()
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_INFO -> if (down && event.repeatCount == 0) subtitles()
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (down && event.repeatCount == 0) { show(); go.requestFocus(); show() }
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (down) step(1)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (down) step(-1)
             KeyEvent.KEYCODE_MEDIA_STOP -> if (down) finish()
@@ -409,6 +443,12 @@ class PlayerActivity : Activity() {
             else -> return super.dispatchKeyEvent(event)
         }
         return true
+    }
+
+    private fun toggle() {
+        if (player.playbackState == Player.STATE_IDLE) { say(null); player.prepare() }
+        player.playWhenReady = !player.playWhenReady
+        show()
     }
 
     private val arrive = Runnable { aim?.let { player.seekTo(it) }; aim = null }
@@ -422,54 +462,77 @@ class PlayerActivity : Activity() {
         main.postDelayed(arrive, if (held == 0) 220 else 380)
     }
 
-    private fun openPanel() {
+    private fun LinearLayout.choice(text: CharSequence, on: Boolean, press: () -> Unit) = put(button("", if (on) Kind.CHOSEN else Kind.QUIET) { press(); closePanel() }.apply { maxLines = 3; this.text = text }, MATCH_PARENT)
+    private fun LinearLayout.tracks(type: Int): Boolean {
+        val groups = player.currentTracks.groups.filter { it.type == type && it.isSupported }
+        if (type == C.TRACK_TYPE_TEXT) choice("Off", groups.none { it.isSelected }) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build() }
+        groups.forEach { group -> choice(describe(group), group.isSelected) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build() } }
+        return groups.isNotEmpty()
+    }
+
+    private fun audio() {
         val list = column()
-        fun head(text: String) = list.put(label(text, 14f, Look.GILT, Look.medium), gap = 18)
-        fun choice(text: String, on: Boolean, press: () -> Unit) = list.put(button((if (on) "●  " else "○  ") + text) { press(); closePanel() }.apply { gravity = Gravity.START }, MATCH_PARENT, gap = 6)
-        for ((type, title) in listOf(C.TRACK_TYPE_AUDIO to "Sound", C.TRACK_TYPE_TEXT to "Subtitles")) {
-            val groups = player.currentTracks.groups.filter { it.type == type && it.isSupported }
-            if (groups.isEmpty()) continue
-            head(title)
-            if (type == C.TRACK_TYPE_TEXT) choice("Off", groups.none { it.isSelected }) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build() }
-            groups.forEach { group -> choice(describe(group), group.isSelected) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build() } }
-        }
-        list.put(button("Find subtitles online") { find() }.apply { gravity = Gravity.START }, MATCH_PARENT, gap = 10)
-        if (paths.size > 1) {
-            head("Episodes")
-            if (index > 0) choice("Previous: ${names[index - 1]}", false) { step(-1) }
-            if (index + 1 < paths.size) choice("Next: ${names[index + 1]}", false) { step(1) }
-        }
-        head("Picture")
+        if (!list.tracks(C.TRACK_TYPE_AUDIO)) list.put(label("This video has no sound that the TV understands.", 13f, Look.SOFT, lines = 2))
+        side("Audio", list)
+    }
+
+    private fun subtitles() {
+        val list = column()
+        list.tracks(C.TRACK_TYPE_TEXT)
+        list.put(View(this).apply { setBackgroundColor(ink(12)) }, MATCH_PARENT, 2, gap = 6)
+        list.put(button("Find subtitles online", Kind.PLAIN, R.drawable.i_search) { find() }, MATCH_PARENT, gap = 6)
+        side("Subtitles", list)
+    }
+
+    private fun find() = side("Find subtitles", Finder(this, app, paths[index]) { added(it) }, 330)
+
+    private fun info() {
+        val list = column()
         val v = video
-        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}" + if (rate > 0) ", ${"%.3f".format(Locale.US, rate).trimEnd('0').trimEnd('.')} pictures a second" else "" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead", if (speed > 0 && needs() > 0) "Network ${speed.roundToInt()} Mbit/s, the film needs ${needs().roundToInt()}" else null).joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
-        side(list)
-    }
-
-    private fun find() {
-        val list = column()
-        list.put(label("Find subtitles", 18f, face = Look.medium))
-        list.put(Finder(this, app, paths[index]) { added(it) }, MATCH_PARENT, gap = 10)
-        side(list)
-    }
-
-    /** Shows `list` at the right, in place of what was there. */
-    private fun side(list: LinearLayout) {
-        panel?.let(frame::removeView)
-        val scroll = ScrollView(this).apply {
-            setPadding(dp(26), dp(20), dp(26), dp(26))
-            clipToPadding = false
-            isVerticalScrollBarEnabled = false
-            background = GradientDrawable().apply { setColor(Color.argb(240, 18, 20, 28)) }
-            addView(list)
+        listOf(
+            "Picture" to v?.let { "${it.width} × ${it.height}, ${range(it)}" },
+            "Rate" to if (rate > 0) "${"%.3f".format(Locale.US, rate).trimEnd('0').trimEnd('.')} pictures a second" else null,
+            "Decoder" to decoder.ifEmpty { null },
+            "Sound" to audioDecoder.ifEmpty { "passed on untouched" },
+            "Left out" to "$dropped pictures",
+            "Read ahead" to "${player.totalBufferedDuration / 1000} s",
+            "Network" to if (speed > 0 && needs() > 0) "${speed.roundToInt()} Mbit/s, the film needs ${needs().roundToInt()}" else null,
+        ).forEach { (term, value) ->
+            if (value != null) list.put(LinearLayout(this).apply {
+                addView(label(term, 12f, Look.SOFT), LinearLayout.LayoutParams(dp(72), WRAP_CONTENT))
+                addView(label(value, 12.5f, lines = 2), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }, MATCH_PARENT, gap = 7)
         }
-        frame.addView(scroll, FrameLayout.LayoutParams(dp(380), MATCH_PARENT, Gravity.END))
+        side("Playback info", list)
+    }
+
+    /** A card at the right, above the buttons, as in the desktop version. */
+    private fun side(title: String, list: LinearLayout, wide: Int = 260) {
+        panel?.let(frame::removeView)
+        cover(true)
+        main.removeCallbacks(hide)
+        controls.descendantFocusability = LinearLayout.FOCUS_BLOCK_DESCENDANTS
+        val high = dp(390)
+        val scroll = object : ScrollView(this) {
+            override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(high, View.MeasureSpec.AT_MOST))
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            background = GradientDrawable().apply { setColor(Color.argb(243, 23, 23, 25)); cornerRadius = dp(12).toFloat() }
+            addView(column().apply {
+                put(label(title, 15f, face = Look.medium).apply { setPadding(dp(GAP + 4), 0, 0, 0) })
+                put(list, MATCH_PARENT, gap = 6)
+                if (title == "Playback info") list.setPadding(dp(GAP + 4), 0, dp(6), dp(4))
+            })
+        }
+        frame.addView(scroll, FrameLayout.LayoutParams(dp(wide), WRAP_CONTENT, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(24), dp(96)) })
         panel = scroll
         scroll.isFocusable = true
-        scroll.post { if (!list.hasFocus()) (list.getFocusables(View.FOCUS_DOWN).firstOrNull() ?: scroll).requestFocus() }
-        cover(false)
+        scroll.post { if (!list.hasFocus()) (list.getFocusables(View.FOCUS_DOWN).firstOrNull { it !is ScrollView } ?: scroll).requestFocus() }
     }
 
-    private fun closePanel() { panel?.let(frame::removeView); panel = null; frame.requestFocus() }
+    private fun closePanel() { panel?.let(frame::removeView); panel = null; controls.descendantFocusability = LinearLayout.FOCUS_BEFORE_DESCENDANTS; frame.requestFocus(); show() }
 
     private fun range(format: Format) = when {
         format.sampleMimeType == "video/dolby-vision" -> "Dolby Vision"
@@ -478,7 +541,7 @@ class PlayerActivity : Activity() {
         else -> "SDR"
     }
 
-    private fun describe(group: Tracks.Group): String {
+    private fun describe(group: Tracks.Group): CharSequence {
         val format = group.getTrackFormat(0)
         val language = format.language?.takeIf { it != "und" }?.let { Locale(it).getDisplayLanguage(Locale.ENGLISH) }
         val kind = when (format.sampleMimeType) {
@@ -486,7 +549,8 @@ class PlayerActivity : Activity() {
             "audio/vnd.dts.hd" -> "DTS-HD"; "audio/vnd.dts" -> "DTS"; "audio/mp4a-latm" -> "AAC"; "audio/flac" -> "FLAC"; "audio/opus" -> "Opus"; else -> null
         }
         val channels = when (format.channelCount) { 1 -> "mono"; 2 -> "stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> null }
-        return listOfNotNull(language, format.label?.takeIf { it != language }, kind, channels).joinToString("  ").ifEmpty { "Track" }
+        val rest = listOfNotNull(format.label?.takeIf { it != language }, kind, channels)
+        return if (language != null) two(language, rest.joinToString("  ·  ")) else two(rest.firstOrNull() ?: "Track", rest.drop(1).joinToString("  ·  "))
     }
 
     // ------------------------------------------------------------ coming and going
@@ -512,6 +576,7 @@ class PlayerActivity : Activity() {
     companion object {
         const val TAG = "BingePlayer"
         private const val BEATS = 72
+        private val MOVES = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK)
         fun start(from: Activity, films: List<Pair<String, String>>, index: Int = 0, fromStart: Boolean = false) = from.startActivity(
             Intent(from, PlayerActivity::class.java).putStringArrayListExtra("paths", ArrayList(films.map { it.first })).putStringArrayListExtra("names", ArrayList(films.map { it.second })).putExtra("index", index).putExtra("fromStart", fromStart),
         )

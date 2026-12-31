@@ -44,6 +44,10 @@ class App private constructor(val context: Context) {
     /** Subtitles are wanted in the language of the TV first, then in English. */
     val language: String = java.util.Locale.getDefault().language.let { if (it == "iw") "he" else it }
     val languages = listOf(language, "en").distinct()
+    private val prefs = context.getSharedPreferences("look", Context.MODE_PRIVATE)
+    var letters: Int
+        get() = prefs.getInt("letters", 1).coerceIn(SIZES.indices)
+        set(value) = prefs.edit().putInt("letters", value).apply()
     fun key(name: String) = vault.read(name)?.takeIf { it.isNotBlank() }
 
     @Synchronized private fun open() {
@@ -115,7 +119,6 @@ class App private constructor(val context: Context) {
         for (card in Core.list("cards").map(::Card)) {
             card.poster?.let { wanted += "w342" to it }
             card.backdrop?.let { wanted += "w300" to it; wanted += "w1280" to it }
-            (card.backdrop ?: card.poster)?.let { wanted += "w92" to it }
             card.logo?.let { wanted += "w500" to pictures.logo(it) }
             val more = Core.call("details", "id" to card.id) as? org.json.JSONObject ?: continue
             more.optJSONArray("people").objects().take(12).mapNotNull { it.text("photo") }.forEach { wanted += "w185" to it }
@@ -171,6 +174,9 @@ class App private constructor(val context: Context) {
     companion object {
         @Volatile private var one: App? = null
         fun of(context: Context): App = one ?: synchronized(this) { one ?: App(context.applicationContext).also { one = it } }
+
+        /** The letters of subtitles, as a part of the height of the screen. */
+        val SIZES = listOf("Small" to 0.047f, "Medium" to 0.058f, "Large" to 0.071f, "Very large" to 0.088f)
 
         /** A VPN takes the home network away from the apps it covers: no server answers, and no phone reaches the TV. */
         fun behindVpn(context: Context): Boolean = runCatching {

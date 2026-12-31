@@ -75,8 +75,8 @@ enum Wish {
     Check { key: String },
     Enrich { key: String },
     Status,
-    /// The titles somebody took part in.
-    Person { name: String },
+    /// People whose name fits, those with most titles first.
+    People { query: String },
     SubsCheck { service: String, key: String },
     SubsQuery { path: String },
     SubsSearch { path: String, text: Option<String>, languages: Vec<String>, subdl: Option<String>, opensubtitles: Option<String>, fingerprint: Option<String> },
@@ -179,9 +179,10 @@ fn answer(wish: Wish) -> Result<Value> {
             TOTAL.store(0, Ordering::Relaxed);
             value(done.map_err(|e| e.to_string())?)
         }
-        Wish::Person { name } => {
-            let everyone = catalog::people(&open()?, &name)?;
-            value(everyone.into_iter().find(|p| p.name.to_lowercase() == name.to_lowercase()).map(|p| p.titles).unwrap_or_default())
+        Wish::People { query } => {
+            let mut found = catalog::people(&open()?, &query)?;
+            found.truncate(80);
+            value(found)
         }
         Wish::SubsCheck { service, key } => value(if service == "subdl" { SubDl::new(&key)?.check()? } else { OpenSubtitles::new(&key)?.check()? }),
         Wish::SubsQuery { path } => {
@@ -230,7 +231,7 @@ mod tests {
         assert!(ask(serde_json::json!({ "do": "subs_search", "path": film, "languages": ["fa"] }))["err"].is_string());
         assert!(ask(serde_json::json!({ "do": "subs_get", "path": film, "id": "0-0" }))["err"].is_string());
         assert_eq!(ask(serde_json::json!({ "do": "subs_kept", "path": film }))["ok"].as_array().unwrap().len(), 0);
-        assert_eq!(ask(serde_json::json!({ "do": "person", "name": "Nobody" }))["ok"].as_array().unwrap().len(), 0);
+        assert_eq!(ask(serde_json::json!({ "do": "people", "query": "Nobody" }))["ok"].as_array().unwrap().len(), 0);
         assert!(ask(serde_json::json!({ "do": "nothing" }))["err"].is_string());
         let _ = std::fs::remove_dir_all(dir);
     }

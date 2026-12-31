@@ -17,12 +17,6 @@ class PhoneSetup(private val given: (Map<String, String>) -> String) {
     val code: String = "%06d".format(java.util.Locale.US, SecureRandom().nextInt(1_000_000))
     val address: String? = home()?.let { "http://$it:${door.localPort}" }
     val port get() = door.localPort
-    /** The address with the code behind "#", a part that browsers keep to themselves. */
-    fun square(size: Int): android.graphics.Bitmap? = address?.let {
-        val bits = com.google.zxing.qrcode.QRCodeWriter().encode("$it/#$code", com.google.zxing.BarcodeFormat.QR_CODE, size, size, mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
-        val dots = IntArray(bits.width * bits.height) { i -> if (bits[i % bits.width, i / bits.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
-        android.graphics.Bitmap.createBitmap(dots, bits.width, bits.height, android.graphics.Bitmap.Config.RGB_565)
-    }
     private var wrong = 0
 
     init {

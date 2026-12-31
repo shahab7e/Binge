@@ -36,6 +36,8 @@ class Card(json: JSONObject) {
     val poster = json.text("poster")
     val backdrop = json.text("backdrop")
     val logo = json.text("logo")
+    val collection = json.text("collection")
+    val known = json.getString("state") != "unmatched"
     val overview = json.text("overview")
     val runtime = json.number("runtime")
     val genres: List<String> = json.getJSONArray("genres").let { a -> List(a.length()) { a.getString(it) } }
@@ -64,11 +66,34 @@ class Film(json: JSONObject) {
     val name = json.text("name")
     val overview = json.text("overview")
     val still = json.text("still")
+    val aired = json.text("aired")
+    val runtime = json.number("runtime")
 
-    val code get() = if (season == null) null else "S$season E$episode" + if ((last ?: 0) > (episode ?: 0)) "–$last" else ""
+    val code: String? get() = code(season, episode, last)
+    val begun get() = position >= 60
     val version get() = listOfNotNull(resolution, hdr, origin, if (size > 1e9) "%.1f GB".format(java.util.Locale.US, size / 1e9) else "${size / 1_000_000} MB").joinToString("  ")
 }
 
+/** What "Continue watching" knows about a title: a video that was begun, or the next episode. */
+class Going(json: JSONObject) {
+    val id = json.getLong("title_id")
+    val path: String = json.getString("path")
+    val season = json.number("season")
+    val episode = json.number("episode")
+    val name = json.text("episode_name")
+    val still = json.text("still")
+    val position = json.getDouble("position")
+    val duration = json.getDouble("duration")
+    val code: String? get() = code(season, episode, episode)
+    val left get() = if (position > 0 && duration > 0) "${length(maxOf(1, Math.round((duration - position) / 60).toInt()))} left" else "Up next"
+}
+
+fun code(season: Int?, episode: Int?, last: Int?): String? = when (season) {
+    null -> null
+    0 -> "Special $episode"
+    else -> "S$season E$episode" + if ((last ?: 0) > (episode ?: 0)) "–$last" else ""
+}
+fun size(bytes: Long) = if (bytes >= 1e9) "%.1f GB".format(java.util.Locale.US, bytes / 1e9) else "${maxOf(1, bytes / 1_000_000)} MB"
 fun length(minutes: Int) = if (minutes >= 60) "${minutes / 60}h ${"%02d".format(java.util.Locale.US, minutes % 60)}m" else "${minutes}m"
 fun clock(ms: Long): String {
     val s = maxOf(0, ms / 1000)

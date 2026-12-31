@@ -11,20 +11,20 @@ import java.util.Locale
 
 /** Searches SubDL and OpenSubtitles for one video, on its page and over the film. Nothing is sent before it is opened. */
 class Finder(context: Context, private val app: App, private val path: String, private val got: (String) -> Unit) : LinearLayout(context) {
-    private val said = context.label("", 14f, Look.SOFT, lines = 5)
+    private val said = context.label("", 13f, Look.SOFT, lines = 5)
     private val list = context.column()
     private val other = context.field("Another title")
     private var busy = false
 
     init {
         orientation = VERTICAL
-        put(said, MATCH_PARENT)
+        put(said.apply { setPadding(dp(GAP), 0, 0, 0) }, MATCH_PARENT)
         if (app.key("subdl") == null && app.key("opensubtitles") == null) {
-            said.text = "Binge needs a key for this. SubDL has many subtitles in many languages, and a free account at subdl.com gives you one.\nOpen Settings on Home and enter it there, best with your phone."
+            said.text = "Binge needs a key for this. SubDL has many subtitles in many languages, and a free account at subdl.com gives you one.\nOpen Settings in the menu and enter it there, best with your phone."
         } else {
-            put(list, MATCH_PARENT, gap = 4)
-            put(other, MATCH_PARENT, gap = 18)
-            put(context.button("Search for this title") { if (other.text.isNotBlank()) search(other.text.toString()) }, gap = 8)
+            put(list, MATCH_PARENT, gap = 2)
+            put(other, MATCH_PARENT, gap = 12)
+            put(context.button("Search for this title", Kind.PLAIN, R.drawable.i_search) { if (other.text.isNotBlank()) search(other.text.toString()) }, gap = 0)
             search(null)
         }
     }
@@ -48,12 +48,12 @@ class Finder(context: Context, private val app: App, private val path: String, p
             hits.forEach { h ->
                 val hit = h.getJSONObject("hit")
                 val name = hit.getString("name")
-                list.put(context.button("") { take(it, h.getString("id"), hit) }.apply {
+                list.put(context.button("", Kind.QUIET) { take(it, h.getString("id"), hit) }.apply {
                     gravity = Gravity.START
                     maxLines = 4
-                    textSize = 14f
+                    textSize = 13f
                     this.text = two(name, about(hit))
-                }, MATCH_PARENT, gap = 6)
+                }, MATCH_PARENT, gap = 0)
             }
             if (isAttachedToWindow) list.getChildAt(0)?.requestFocus()
         }
