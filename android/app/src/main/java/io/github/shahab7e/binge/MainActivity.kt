@@ -80,7 +80,15 @@ class MainActivity : Activity() {
         pictures = List(2) { ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f } }
         behind = FrameLayout(this).apply { pictures.forEach { addView(it, FrameLayout.LayoutParams(MATCH_PARENT, 0)) } }
         root.addView(behind, MATCH_PARENT, MATCH_PARENT)
-        stage = FrameLayout(this).apply { clipChildren = false }
+        // Decided before the focus moves, so that the ring is never seen where it does not stay: only the left key
+        // leads to the menu, and there straight to the page that is open.
+        stage = object : FrameLayout(this) {
+            override fun focusSearch(focused: View?, direction: Int): View? {
+                val next = super.focusSearch(focused, direction)
+                if (next == null || !inside(next, rail)) return next
+                return if (direction == View.FOCUS_LEFT) rail.current() else android.view.FocusFinder.getInstance().findNextFocus(this, focused, direction)
+            }
+        }.apply { clipChildren = false }
         root.addView(stage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = dp(RAIL) })
         rail = Rail()
         root.addView(rail, FrameLayout.LayoutParams(dp(RAIL), MATCH_PARENT))
