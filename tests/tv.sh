@@ -70,6 +70,7 @@ adb logcat -c
 go_to "Lantern Road"
 key DPAD_CENTER; until_seen "Play" 10 && ok "the page of a film opens" || bad "the page of a film opens"
 shot title
+grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF 'text="Play"' && ok "and Play has the focus at once" || bad "and Play has the focus at once"
 key DPAD_CENTER
 for _ in $(seq 25); do adb logcat -d -s BingePlayer | grep -q "first picture" && break; sleep 1; done
 line=$(adb logcat -d -s BingePlayer | grep "first picture" | tail -1 | sed 's/.*first/first/'); [ -n "$line" ] && ok "a film plays from the server: $line" || bad "a film plays from the server"

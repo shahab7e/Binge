@@ -20,7 +20,7 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
     private val sizes = ui.line(gap = 0)
     private val body = ui.column().apply { clipChildren = false; setPadding(dp(MainActivity.EDGE), dp(28), dp(MainActivity.EDGE), dp(60)) }
 
-    override val view = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(body) }
+    override val view = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; isFocusable = false; clipToPadding = false; addView(body) }
     override fun room() = ui.room(Tone.of("Settings"))
     override fun first(): View = folder
     override fun toTop(): Boolean { if (view.scrollY == 0) return false; view.smoothScrollTo(0, 0); folder.requestFocus(); return true }

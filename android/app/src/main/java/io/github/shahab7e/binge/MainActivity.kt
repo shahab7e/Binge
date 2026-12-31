@@ -96,7 +96,7 @@ class MainActivity : Activity() {
             }
         }
         // Something always has the focus, or the remote control would do nothing.
-        root.viewTreeObserver.addOnGlobalLayoutListener { if (!turning && panel == null && hasWindowFocus() && tries == 0 && currentFocus?.isShown != true) root.post { if (!turning && panel == null && currentFocus?.isShown != true) enter() } }
+        root.viewTreeObserver.addOnGlobalLayoutListener { if (!turning && panel == null && hasWindowFocus() && tries == 0 && currentFocus.let { it == null || !it.isShown }) root.post { if (!turning && panel == null && !settled()) enter() } }
         app.watchers += watcher
         app.follow()
         show(home, clear = true)
@@ -190,16 +190,21 @@ class MainActivity : Activity() {
         if (old?.requestFocus() == true) return
         val first = screen.first()?.takeIf { it.isAttachedToWindow }
         // A list that was just filled has its first tile a moment later.
-        if (first == null && tries < 6) { tries++; screen.view.postDelayed({ if (showing(screen) && panel == null && currentFocus?.let { inside(it, stage) } != true) enter() }, 60); return }
+        if (first == null && tries < 8) { tries++; screen.view.postDelayed({ if (!showing(screen) || panel != null || settled()) tries = 0 else enter() }, 60); return }
         tries = 0
         if (first?.requestFocus() == true) return
         if (screen.view.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isClickable || it is android.widget.EditText }?.requestFocus() != true) { parked = true; rail.current().requestFocus() }
+    }
+    /** Something one can see and press has the focus. A list as a whole does not count, unless the page is nothing but text. */
+    private fun settled(): Boolean {
+        val now = currentFocus ?: return false
+        return now.isShown && !(parked && inside(now, rail)) && (now.isClickable || now is android.widget.EditText || now === stack.lastOrNull()?.first())
     }
     /** The focus waits in the menu, because the page has nothing to give it yet. */
     private var parked = false
     private var tries = 0
     /** For screens that fill themselves a moment after they were opened. */
-    fun ready(screen: Screen) = screen.view.post { if (stack.lastOrNull() === screen && panel == null && currentFocus.let { it == null || !it.isShown || (parked && it === rail.current()) }) enter() }
+    fun ready(screen: Screen) = screen.view.post { if (showing(screen) && panel == null && !settled()) enter() }
 
     fun showing(screen: Screen) = stack.lastOrNull() === screen
     fun moved(screen: Screen) { if (stack.lastOrNull() === screen) behind.translationY = -screen.scrolled.toFloat() }

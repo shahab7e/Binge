@@ -28,6 +28,7 @@ class TitleScreen(ui: MainActivity, first: Card) : Screen(ui) {
 
     override val view = ScrollView(ui).apply {
         isVerticalScrollBarEnabled = false
+        isFocusable = false
         clipToPadding = false
         clipChildren = false
         addView(body.apply { clipChildren = false; clipToPadding = false; setPadding(0, 0, 0, dp(44)) })
