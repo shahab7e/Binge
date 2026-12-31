@@ -101,6 +101,9 @@ class Smb(private val vault: Vault) {
 
     companion object {
         const val CHUNK = 1 shl 20
+        /** What has come from servers since the start, and how large the film is that was opened last. */
+        val brought = java.util.concurrent.atomic.AtomicLong()
+        @Volatile var film = 0L
         /** One answer may be shorter than what was asked for. */
         fun fill(file: File, into: ByteArray, at: Long, wanted: Int): Int {
             var got = 0
@@ -108,6 +111,7 @@ class Smb(private val vault: Vault) {
                 val n = file.read(into, at + got, got, wanted - got)
                 if (n <= 0) break
                 got += n
+                brought.addAndGet(n.toLong())
             }
             return got
         }
@@ -140,6 +144,7 @@ class SmbSource(private val smb: Smb) : BaseDataSource(true) {
             val open = smb.open(spec.uri.path!!)
             file = open
             end = open.fileInformation.standardInformation.endOfFile
+            Smb.film = end
         } catch (e: Exception) {
             throw IOException(e)
         }

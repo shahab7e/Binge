@@ -107,18 +107,22 @@ class PlayerActivity : Activity() {
     private fun make(): ExoPlayer {
         // First the decoder of the TV and, for sound, the receiver behind it. FFmpeg only steps in
         // for sound that neither understands, such as DTS on a TV without a licence for it.
-        val renderers = DefaultRenderersFactory(this).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, floats: Boolean, speeds: Boolean) = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(floats).setEnableAudioOutputPlaybackParameters(speeds).setAudioTrackBufferSizeProvider(SoundBuffer).build()
+        }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
         // As much ahead as the memory of this TV allows: 4K films come in waves.
         val memory = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).largeMemoryClass
-        val bytes = (memory / 3).coerceIn(32, 160) shl 20
+        val bytes = (memory * 2 / 5).coerceIn(32, 208) shl 20
         val load = DefaultLoadControl.Builder().setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)).setTargetBufferBytes(bytes)
-            .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(15_000, 90_000, 700, 2_000).build()
+            .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(15_000, 90_000, 700, 4_000).build()
         val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage("fa").setTunnelingEnabled(false)) }
         return ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(choice).setMediaSourceFactory(DefaultMediaSourceFactory(Sources(app.smb)))
             .setSeekParameters(SeekParameters.CLOSEST_SYNC).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-                // The rate of the screen is set below, where whole multiples are found too.
-                videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+                // The TV hears the rate of the film for its own picture processing. The rate of the
+                // screen itself is set below, where whole multiples are found too.
+                videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
                 setVideoSurfaceView(surface)
                 setVideoFrameMetadataListener { at, _, _, _ -> main.post { listen(at) } }
                 addListener(events)
@@ -155,7 +159,26 @@ class PlayerActivity : Activity() {
         return MediaItem.Builder().setMediaId(path).setUri(uri).setSubtitleConfigurations(subtitles).build()
     }
 
-    private val slow = Runnable { say("Loading") }
+    private val slow = object : Runnable {
+        override fun run() {
+            val (has, wants) = speed to needs()
+            say(if (has > 0 && wants > 0 && has < wants * 1.15f) "Loading. Your network brings ${has.roundToInt()} Mbit/s, and this film needs ${wants.roundToInt()}.\nA cable, or a TV closer to the router, helps." else "Loading")
+            main.postDelayed(this, 1500)
+        }
+    }
+
+    // How fast the server delivers, in Mbit/s, counted only while something is being loaded.
+    private var speed = 0f
+    private var brought = 0L
+    private var counted = 0L
+    private fun count() {
+        val (now, all) = SystemClock.elapsedRealtime() to Smb.brought.get()
+        val seconds = (now - counted) / 1000f
+        if (counted > 0 && player.isLoading && seconds in 0.3f..2f) { val fresh = (all - brought) * 8 / 1e6f / seconds; speed = if (speed == 0f) fresh else speed * 0.9f + fresh * 0.1f }
+        counted = now
+        brought = all
+    }
+    private fun needs() = if (SmbPath.isSmb(paths.getOrElse(index) { "" }) && player.duration > 0) Smb.film * 8f / 1000 / player.duration else 0f
     private val events = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) { keep(); if (index + 1 < paths.size) step(1) else finish() }
@@ -305,9 +328,10 @@ class PlayerActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             draw()
+            count()
             if (player.isPlaying && SystemClock.elapsedRealtime() - saved > 10_000) {
                 keep()
-                Log.i(TAG, "at ${player.currentPosition} dropped $dropped buffer ${player.totalBufferedDuration} ms decoder $decoder audio ${audioDecoder.ifEmpty { "passed through" }} ${video?.width}x${video?.height} rate $rate")
+                Log.i(TAG, "at ${player.currentPosition} dropped $dropped buffer ${player.totalBufferedDuration} ms network ${speed.roundToInt()} of ${needs().roundToInt()} decoder $decoder audio ${audioDecoder.ifEmpty { "passed through" }} ${video?.width}x${video?.height} rate $rate")
             }
             main.postDelayed(this, 500)
         }
@@ -387,7 +411,7 @@ class PlayerActivity : Activity() {
         }
         head("Picture")
         val v = video
-        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}" + if (rate > 0) ", ${"%.3f".format(Locale.US, rate).trimEnd('0').trimEnd('.')} pictures a second" else "" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead").joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
+        list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}" + if (rate > 0) ", ${"%.3f".format(Locale.US, rate).trimEnd('0').trimEnd('.')} pictures a second" else "" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead", if (speed > 0 && needs() > 0) "Network ${speed.roundToInt()} Mbit/s, the film needs ${needs().roundToInt()}" else null).joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
         val scroll = ScrollView(this).apply {
             setPadding(dp(26), dp(20), dp(26), dp(26))
             clipToPadding = false
@@ -425,6 +449,15 @@ class PlayerActivity : Activity() {
     override fun onStart() { super.onStart(); main.post(tick) }
     override fun onStop() { super.onStop(); main.removeCallbacksAndMessages(null); keep(); player.pause() }
     override fun onDestroy() { player.release(); super.onDestroy() }
+
+    /** A film starts once the buffer for its sound is full. For DTS-HD the usual one is made for the highest rate
+        there is, and at the quiet beginning of a film it takes many seconds to fill. */
+    private object SoundBuffer : androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackBufferSizeProvider {
+        override fun getBufferSizeInBytes(least: Int, encoding: Int, mode: Int, frame: Int, rate: Int, bits: Int, speed: Double): Int {
+            val usual = androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(least, encoding, mode, frame, rate, bits, speed)
+            return if (encoding == C.ENCODING_DTS_HD) (usual / 5).coerceAtLeast(least) else usual
+        }
+    }
 
     companion object {
         const val TAG = "BingePlayer"
