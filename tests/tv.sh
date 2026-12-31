@@ -107,12 +107,9 @@ key BACK; sleep 1; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
 # With LOOK set to a library with drawn pictures, every page is photographed for a comparison with the desktop version.
 if [ -d "${LOOK:-}" ]; then
-  adb root > /dev/null; adb wait-for-device; sleep 2
-  sudo rm -rf "$lib"/*; while IFS= read -r f; do mkdir -p "$lib/$(dirname "$f")"; cp "$clips/bars.mkv" "$lib/$f"; done < "$LOOK/files.txt"; chmod -R a+rX "$lib"
-  data=/data/data/$app/files; who=$(adb shell stat -c %u:%g $data | tr -d '\r')
-  adb shell am force-stop $app; adb shell "rm -rf $data/library $data/pictures; mkdir -p $data/library"
-  adb push "$LOOK/library.db" $data/library/library.db > /dev/null; adb push "$LOOK/pictures" $data/pictures > /dev/null
-  adb shell "chown -R $who $data; restorecon -R $data"
+sudo rm -rf "$lib"/*; while IFS= read -r f; do mkdir -p "$lib/$(dirname "$f")"; cp "$clips/bars.mkv" "$lib/$f"; done < "$LOOK/files.txt"; chmod -R a+rX "$lib"
+  adb shell am force-stop $app; adb push "$LOOK" /data/local/tmp/look > /dev/null; adb shell chmod -R a+rX /data/local/tmp/look
+  adb shell "run-as $app sh -c 'rm -rf files/library files/pictures; mkdir -p files/library; cp /data/local/tmp/look/library.db files/library/; cp -r /data/local/tmp/look/pictures files/pictures; ls files/pictures'" | tr '\n' ' '; echo
   adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 14; shot look-home
   key DPAD_RIGHT DPAD_RIGHT; sleep 3; shot look-home-next; key DPAD_DOWN; sleep 2; shot look-row
   for page in Films Series Collections Search Settings Support; do key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; go_to "$page"; key DPAD_CENTER; sleep 3; shot "look-$page"; done

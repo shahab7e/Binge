@@ -163,8 +163,8 @@ fun Context.field(hint: String, secret: Boolean = false) = EditText(this).apply 
     setPadding(dp(11 + GAP), dp(7 + GAP), dp(11 + GAP), dp(7 + GAP))
 }
 
-fun Context.column(vararg views: View, gap: Number = 0) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; views.forEach { put(it, gap = gap) } }
-fun Context.line(vararg views: View, gap: Number = 10) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; views.forEach { put(it, gap = gap) } }
+fun Context.column(vararg views: View, gap: Number = 0) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; views.forEach { put(it, gap = gap) } }
+fun Context.line(vararg views: View, gap: Number = 10) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; views.forEach { put(it, gap = gap) } }
 
 fun LinearLayout.put(view: View, width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, gap: Number = 0) {
     // An icon button knows its own size.

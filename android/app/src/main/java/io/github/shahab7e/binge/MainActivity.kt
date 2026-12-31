@@ -99,7 +99,9 @@ class MainActivity : Activity() {
 
     private fun inside(view: View, parent: View): Boolean { var v: Any? = view; while (v is View) { if (v === parent) return true; v = v.parent }; return false }
 
-    override fun onStart() { super.onStart(); if (places >= 0) { load(); if (app.waiting) app.refresh() } }
+    /** After a film Home begins at its top again, with what was just watched. */
+    private var played = false
+    override fun onStart() { super.onStart(); if (played) { played = false; home.again = true }; if (places >= 0) { load(); if (app.waiting) app.refresh() } }
     override fun onDestroy() { app.watchers -= watcher; (stack + home).distinct().forEach { it.close() }; super.onDestroy() }
 
     // ------------------------------------------------------------ the library
@@ -277,7 +279,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ playing
     fun play(card: Card, path: String, fromStart: Boolean = false) {
-        if (stack.lastOrNull() === home) home.again = true
+        played = true
         if (!card.show) return PlayerActivity.start(this, listOf(path to card.title), fromStart = fromStart)
         app.ask({ Core.call("details", "id" to card.id) as JSONObject }) { d ->
             val episodes = d.getJSONArray("files").objects().map(::Film)
