@@ -63,6 +63,7 @@ key DPAD_DOWN DPAD_UP; shot home2
 # From the server to the screen
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 1
+key DPAD_LEFT DPAD_LEFT DPAD_LEFT
 for _ in 1 2 3 4; do screen > "$out/w.xml"; python3 - "$out/w.xml" <<'PY' && break
 import re,sys
 t=open(sys.argv[1],encoding='utf-8').read()
@@ -98,11 +99,13 @@ key DPAD_DOWN DPAD_DOWN DPAD_CENTER; until_seen "Episode 2" 8 && ok "a series sh
 shot series; key BACK; sleep 1
 # The damaged film
 adb logcat -c; found=
-for _ in 1 2 3 4 5 6 7 8; do screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map" && { found=1; break; }; key DPAD_UP; for _ in 1 2 3 4; do screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map" && { found=1; break 2; }; key DPAD_RIGHT; done; key DPAD_DOWN; done
+on_it() { screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map"; }
+key DPAD_UP DPAD_LEFT DPAD_LEFT DPAD_LEFT
+for _ in 1 2 3 4; do on_it && { found=1; break; }; key DPAD_RIGHT; done
 [ -n "$found" ] || bad "the damaged film is found"
 key DPAD_CENTER; until_seen "Play" 8; key DPAD_CENTER; sleep 34
 adb logcat -d -s BingePlayer | grep -E "damaged|goes on|error|at [0-9]+ dropped" | sed 's/.*BingePlayer: /      /' | tail -6
-adb logcat -d -s BingePlayer | grep -q "goes on" && adb logcat -d -s BingePlayer | grep -qE "at (2[2-9]|3)[0-9]{3} dropped" && ! adb logcat -d -s BingePlayer | grep -q ": error" && ok "a film with a damaged place goes on" || bad "a film with a damaged place goes on"
+adb logcat -d -s BingePlayer | grep -q "goes on" && adb logcat -d -s BingePlayer | grep -qE "at (2[2-9]|3[0-9])[0-9]{3} dropped" && ! adb logcat -d -s BingePlayer | grep -q ": error" && ok "a film with a damaged place goes on" || bad "a film with a damaged place goes on"
 key BACK; sleep 1; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
 adb shell dumpsys gfxinfo $app | grep -E "Total frames|Janky frames:|90th|99th" | sed 's/^/      /'
