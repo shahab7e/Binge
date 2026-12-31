@@ -422,6 +422,7 @@ class MainActivity : Activity() {
             val body = column().apply { setPadding(dp(48), dp(48), dp(48), dp(60)) }
             (view as ScrollView).apply { isVerticalScrollBarEnabled = false; addView(body) }
             body.put(label("Settings", 34f, face = Look.bold))
+            if (App.behindVpn(this@MainActivity)) body.put(label("A VPN is on. It can keep Binge away from your home network, so that neither your phone nor your server is reached. Turn it off, or leave Binge out of it in the settings of the VPN.", 15f, Look.WARN, lines = 3), dp(660), gap = 16)
             phone?.address?.let {
                 body.put(label("Easier with your phone", 18f, face = Look.medium), gap = 24)
                 val words = column(
@@ -435,7 +436,7 @@ class MainActivity : Activity() {
             body.put(label("Folders", 18f, face = Look.medium), gap = 30)
             body.put(places, gap = 4)
             val folder = field("\\\\192.168.1.20\\films")
-            val user = field("User name, if it needs one")
+            val user = field("User name")
             val password = field("Password", secret = true)
             val row = line().apply { put(folder, dp(280)); put(user, dp(210), gap = 10); put(password, dp(180), gap = 10) }
             body.put(row, gap = 12)
@@ -486,7 +487,8 @@ class MainActivity : Activity() {
                 main.post { said.text = "Saved"; refresh(); app.refresh() }
                 return null
             } catch (e: Exception) {
-                return App.plain(e)
+                val refused = generateSequence<Throwable>(e) { it.cause }.take(6).any { it is com.hierynomus.mssmb2.SMBApiException }
+                return App.plain(e) + if (!refused && App.behindVpn(this@MainActivity)) ". A VPN is on; turn it off or leave Binge out of it" else ""
             }
         }
 

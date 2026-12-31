@@ -14,7 +14,7 @@ import java.security.SecureRandom
  */
 class PhoneSetup(private val given: (Map<String, String>) -> String?) {
     private val door = ServerSocket(0, 8)
-    val code: String = "%06d".format(SecureRandom().nextInt(1_000_000))
+    val code: String = "%06d".format(java.util.Locale.US, SecureRandom().nextInt(1_000_000))
     val address: String? = home()?.let { "http://$it:${door.localPort}" }
     val port get() = door.localPort
     /** The address with the code behind "#", a part that browsers keep to themselves. */
@@ -48,7 +48,7 @@ class PhoneSetup(private val given: (Map<String, String>) -> String?) {
             val fields = String(body).split('&').associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8").trim() }
             said = when {
                 wrong >= 5 -> "Too many wrong codes. Open Settings on the TV again."
-                fields["code"] != code -> { wrong++; "This is not the code on the TV." }
+                fields["code"].orEmpty().map { if (it.isDigit()) Character.digit(it, 10).digitToChar() else it }.joinToString("") != code -> { wrong++; "This is not the code on the TV." }
                 else -> given(fields)?.let { "Not saved: $it" } ?: "Saved. You can put the phone away."
             }
         }

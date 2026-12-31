@@ -74,11 +74,11 @@ fun Context.button(text: String, press: (View) -> Unit) = label(text, 16f, Look.
 fun Context.field(hint: String, secret: Boolean = false) = EditText(this).apply {
     this.hint = hint
     textSize = 16f
-    typeface = Look.regular
     setTextColor(Look.INK)
     setHintTextColor(Look.SOFT)
     isSingleLine = true
     inputType = android.text.InputType.TYPE_CLASS_TEXT or if (secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_URI
+    typeface = Look.regular // after the kind of input, which sets a font of its own for passwords
     setPadding(dp(16), dp(11), dp(16), dp(11))
     background = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_focused), plate(Color.argb(46, 255, 255, 255), dp(12).toFloat()).apply { setStroke(dp(2), Look.GILT) })

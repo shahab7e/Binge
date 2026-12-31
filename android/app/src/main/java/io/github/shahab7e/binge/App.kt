@@ -121,6 +121,12 @@ class App private constructor(val context: Context) {
         @Volatile private var one: App? = null
         fun of(context: Context): App = one ?: synchronized(this) { one ?: App(context.applicationContext).also { one = it } }
 
+        /** A VPN takes the home network away from the apps it covers: no server answers, and no phone reaches the TV. */
+        fun behindVpn(context: Context): Boolean = runCatching {
+            val net = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+        }.getOrDefault(false)
+
         /** What went wrong, for a person. */
         fun plain(e: Throwable): String {
             val all = generateSequence(e) { it.cause }.take(6).toList()
@@ -128,6 +134,8 @@ class App private constructor(val context: Context) {
             return when {
                 smb != null -> when (smb.status.name) {
                     "STATUS_LOGON_FAILURE", "STATUS_ACCESS_DENIED", "STATUS_WRONG_PASSWORD" -> "the server refused this user name or password"
+                    "STATUS_ACCOUNT_DISABLED", "STATUS_ACCOUNT_RESTRICTION", "STATUS_LOGON_TYPE_NOT_GRANTED" -> "the server wants a user name and a password; for a PC, those of your Windows account"
+                    "STATUS_PASSWORD_EXPIRED", "STATUS_PASSWORD_MUST_CHANGE", "STATUS_ACCOUNT_LOCKED_OUT" -> "the server has locked this user name"
                     "STATUS_BAD_NETWORK_NAME" -> "the server has no shared folder of this name"
                     "STATUS_OBJECT_NAME_NOT_FOUND", "STATUS_OBJECT_PATH_NOT_FOUND" -> "it is not there any more"
                     else -> "the server answered ${smb.status.name}"
