@@ -37,7 +37,7 @@ class HomeScreen(ui: MainActivity) : Screen(ui) {
     private val about = ui.label("", 13f, Look.INK, lines = 3).apply { setLineSpacing(ui.dp(3.5f).toFloat(), 1f); alpha = 0.9f }
     private val main = ui.button("Resume", Kind.MAIN, R.drawable.i_play_full) { lead?.let { (card, going) -> if (going != null) ui.play(card, going.path) else ui.go(TitleScreen(ui, card)) } }
     private val more = ui.iconButton(R.drawable.i_info, "Details", side = 34) { lead?.let { ui.go(TitleScreen(ui, it.first)) } }
-    private val left = ui.label("", 13f, Look.SOFT)
+    private val rest = ui.label("", 13f, Look.SOFT)
     private val hero = ui.column().apply {
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(400))
         gravity = Gravity.BOTTOM
@@ -47,10 +47,10 @@ class HomeScreen(ui: MainActivity) : Screen(ui) {
         put(episode, gap = 9)
         put(facts, gap = 9)
         put(about, dp(330), gap = 8)
-        flush(ui.line(main, more, left, gap = 3), gap = 10)
-        (left.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+        flush(ui.line(main, more, rest, gap = 3), gap = 10)
+        (rest.layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
     }
-    private val rows = Shelves(ui, this, hero).apply { reached = { rest(it) } }
+    private val rows = Shelves(ui, this, hero).apply { reached = { pause(it) } }
     private val empty = ui.column()
     override val view = FrameLayout(ui).apply {
         clipChildren = false
@@ -70,7 +70,7 @@ class HomeScreen(ui: MainActivity) : Screen(ui) {
 
     /** The picture follows the focus only after a short rest, not on the way past. */
     private var waiting: Runnable? = null
-    private fun rest(index: Int) {
+    private fun pause(index: Int) {
         waiting?.let(view::removeCallbacks)
         if (index == at) return
         waiting = Runnable { at = index; follow() }.also { view.postDelayed(it, 160) }
@@ -89,7 +89,7 @@ class HomeScreen(ui: MainActivity) : Screen(ui) {
         main.text = if (going == null) "Details" else if (going.position > 0) "Resume" else "Play"
         main.setCompoundDrawables(ui.icon(if (going == null) R.drawable.i_info else R.drawable.i_play_full, 14, Look.ON_PAPER), null, null, null)
         more.visibility = if (going == null) View.GONE else View.VISIBLE
-        left.text = going?.left
+        rest.text = going?.left
         if (ui.showing(this)) room()
     }
 
@@ -259,7 +259,7 @@ class SearchScreen(ui: MainActivity) : Screen(ui) {
         ui.app.ask({ Core.list("people", "query" to query) }) { people ->
             if (mine != turn) return@ask // the person has typed on
             val list = ArrayList<Any>()
-            if (found.isNotEmpty()) { list += Wall.Heading("Titles"); list += found.take(120) }
+            if (found.isNotEmpty()) { list += Wall.Heading("Titles"); list.addAll(found.take(120)) }
             if (people.isNotEmpty()) {
                 list += Wall.Heading(if (query.isEmpty()) "People you have most of" else "People")
                 people.take(if (query.isEmpty()) 28 else 60).forEach { p -> val n = p.getJSONArray("titles").length(); list += Wall.Someone(p.getString("name"), p.text("photo"), if (n == 1) "1 title" else "$n titles") }

@@ -41,7 +41,7 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
 
     init {
         body.put(ui.label("Settings", 28f, face = Look.bold))
-        body.put(said.apply { visibility = View.GONE }, dp(600), gap = 10)
+        body.put(said.apply { visibility = View.GONE }, ui.dp(600), gap = 10)
         val away = App.behindVpn(ui)
         phone?.address?.let {
             val lines = ui.column(
