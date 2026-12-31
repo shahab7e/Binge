@@ -83,6 +83,8 @@ sleep 4; key BACK; sleep 2
 { until_seen "Mark as watched" 10; } && ok "Back leads to the page of the film" || bad "Back leads to the page of the film"
 grep -qF "Resume" "$out/w.xml" && ok "and the place is remembered" || bad "and the place is remembered"
 shot title2
+key DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; until_seen "Binge needs a key" 8 && ok "the page to find subtitles opens" || bad "the page to find subtitles opens"
+shot find; key BACK; until_seen "Mark as watched" 8 && ok "and leads back" || bad "and leads back"
 key BACK; sleep 2; until_seen "New films" 8 && ok "and to Home" || bad "and to Home"
 grep -qF "Continue watching" "$out/w.xml" && ok "with Continue watching" || bad "with Continue watching"
 shot home3

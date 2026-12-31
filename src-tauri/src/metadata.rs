@@ -605,6 +605,8 @@ pub(crate) mod testing {
 
     /// Answers each request from a table of (path prefix, status, body).
     pub fn server(routes: Vec<(&'static str, u16, &'static str)>) -> String {
+        #[cfg(binge_tv)]
+        crate::encryption();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         std::thread::spawn(move || {

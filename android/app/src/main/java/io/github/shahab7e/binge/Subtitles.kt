@@ -12,8 +12,45 @@ import java.nio.charset.Charset
 
 /** Subtitle files that lie next to a video. */
 object Subtitles {
-    private val TYPES = mapOf("srt" to MimeTypes.APPLICATION_SUBRIP, "ass" to MimeTypes.TEXT_SSA, "ssa" to MimeTypes.TEXT_SSA, "vtt" to MimeTypes.TEXT_VTT)
+    val TYPES = mapOf("srt" to MimeTypes.APPLICATION_SUBRIP, "ass" to MimeTypes.TEXT_SSA, "ssa" to MimeTypes.TEXT_SSA, "vtt" to MimeTypes.TEXT_VTT)
     private val LANGUAGES = mapOf("fa" to "fa", "per" to "fa", "fas" to "fa", "farsi" to "fa", "persian" to "fa", "en" to "en", "eng" to "en", "english" to "en", "ar" to "ar", "ara" to "ar", "de" to "de", "ger" to "de", "fr" to "fr", "fre" to "fr", "es" to "es", "spa" to "es", "tr" to "tr", "tur" to "tr")
+
+    /** Those that were found online for this video before, the newest first. */
+    fun kept(app: App, video: String): List<MediaItem.SubtitleConfiguration> {
+        val dir = File(app.context.cacheDir, "kept").apply { mkdirs() }
+        return Core.list("subs_kept", "path" to video).mapNotNull { k ->
+            runCatching {
+                val file = File(k.getString("file"))
+                val type = TYPES[file.extension] ?: return@runCatching null
+                val copy = File(dir, file.name).apply { writeText(read(file.readBytes())) }
+                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(copy)).setId(file.name).setMimeType(type).setLanguage(k.text("language")).setLabel(k.getString("name")).build()
+            }.getOrNull()
+        }
+    }
+
+    /** What OpenSubtitles files subtitles under: the size plus every 8-byte number in the first and last 64 KB. */
+    fun fingerprint(app: App, video: String): String? = runCatching {
+        val block = 65536
+        val ends = ByteArray(block * 2)
+        var size = 0L
+        if (SmbPath.isSmb(video)) app.smb.open(video).use { file ->
+            size = file.fileInformation.standardInformation.endOfFile
+            if (size < ends.size || Smb.fill(file, ends, 0, block) < block) return null
+            val last = ByteArray(block)
+            if (Smb.fill(file, last, size - block, block) < block) return null
+            last.copyInto(ends, block)
+        } else java.io.RandomAccessFile(video, "r").use { file ->
+            size = file.length()
+            if (size < ends.size) return null
+            file.readFully(ends, 0, block)
+            file.seek(size - block)
+            file.readFully(ends, block, block)
+        }
+        val numbers = ByteBuffer.wrap(ends).order(java.nio.ByteOrder.LITTLE_ENDIAN).asLongBuffer()
+        var sum = size
+        while (numbers.hasRemaining()) sum += numbers.get()
+        java.lang.Long.toHexString(sum).padStart(16, '0')
+    }.getOrNull()
 
     fun beside(app: App, video: String): List<MediaItem.SubtitleConfiguration> {
         val folder = video.substringBeforeLast('/')
@@ -31,7 +68,7 @@ object Subtitles {
                 val tag = entry.name.lowercase().removeSuffix(".$extension").removePrefix(stem).trim('.', '-', '_', ' ', '[', ']')
                 val language = tag.split('.', '-', '_', ' ').firstNotNullOfOrNull { LANGUAGES[it] }
                 MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(copy)).setMimeType(TYPES[extension]).setLanguage(language)
-                    .setLabel(tag.ifEmpty { "Beside the video" }).setSelectionFlags(if (language == "fa" || files.size == 1) C.SELECTION_FLAG_DEFAULT else 0).build()
+                    .setLabel(tag.ifEmpty { "Beside the video" }).setSelectionFlags(if (language == app.language || files.size == 1) C.SELECTION_FLAG_DEFAULT else 0).build()
             }.getOrNull()
         }
     }

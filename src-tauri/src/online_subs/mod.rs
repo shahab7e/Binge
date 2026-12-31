@@ -4,12 +4,13 @@
 //! key: SubDL and OpenSubtitles.com. A download is stored in Binge's own folder
 //! and remembered for that video. Nothing is written next to the user's files.
 
+#[cfg(not(binge_tv))]
 pub mod commands;
-mod opensubtitles;
-mod package;
-mod subdl;
+pub mod opensubtitles;
+pub mod package;
+pub mod subdl;
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -58,6 +59,28 @@ pub struct Wanted {
     pub languages: Vec<String>,
     /// The name of the video file. Only compared here, never sent.
     pub file_name: String,
+}
+
+/// What the library knows about a video, or else what its name says.
+pub fn describe(conn: &Connection, path: &str) -> Result<Wanted> {
+    let file_name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let known = conn
+        .query_row(
+            "SELECT t.title, t.year, CASE WHEN t.state IN ('matched', 'fixed') THEN t.tmdb_id END, f.season, f.first_episode, t.state
+             FROM files f JOIN titles t ON t.id = f.title_id WHERE f.path = ?1",
+            [path],
+            |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()
+        .map_err(|e| format!("library database: {e}"))?;
+    Ok(match known {
+        Some((text, year, tmdb_id, season, episode)) => Wanted { text, year, tmdb_id, season, episode, file_name, ..Default::default() },
+        None => {
+            let parsed = crate::naming::parse(Path::new(path), Path::new(path).parent().unwrap_or(Path::new("")), next_year());
+            let episode = parsed.episode.as_ref();
+            Wanted { text: parsed.title.clone(), year: parsed.year, season: episode.map(|e| e.season.into()), episode: episode.map(|e| e.first.into()), file_name, ..Default::default() }
+        }
+    })
 }
 
 /// How well a subtitle suits this very file. The timing depends on it.

@@ -7,6 +7,9 @@ import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
+import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -28,12 +31,22 @@ object Look {
     lateinit var regular: Typeface
     lateinit var medium: Typeface
     lateinit var bold: Typeface
+    lateinit var subtitles: Typeface
 
     fun prepare(context: Context) {
         if (::regular.isInitialized) return
-        regular = Typeface.createFromAsset(context.assets, "Vazirmatn-Regular.ttf")
-        medium = Typeface.createFromAsset(context.assets, "Vazirmatn-Medium.ttf")
-        bold = Typeface.createFromAsset(context.assets, "Vazirmatn-Bold.ttf")
+        regular = face(context, "Regular")
+        medium = face(context, "Medium")
+        bold = face(context, "Bold")
+        subtitles = Typeface.createFromAsset(context.assets, "Vazirmatn-Medium.ttf")
+    }
+
+    /** The face of the desktop version, with Vazirmatn for Persian and Arabic names. */
+    private fun face(context: Context, weight: String): Typeface {
+        val latin = "ReadexPro-$weight.ttf"
+        if (Build.VERSION.SDK_INT < 29) return Typeface.createFromAsset(context.assets, latin)
+        fun family(file: String) = FontFamily.Builder(Font.Builder(context.assets, file).build()).build()
+        return Typeface.CustomFallbackBuilder(family(latin)).addCustomFallback(family("Vazirmatn-$weight.ttf")).setSystemFallback("sans-serif").build()
     }
 
     fun round(radius: Float) = object : ViewOutlineProvider() {
@@ -56,6 +69,21 @@ fun Context.label(text: String = "", size: Float = 16f, color: Int = Look.INK, f
 }
 
 private fun plate(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
+
+/** "4K" and "HDR" in a small box. */
+fun Context.chip(text: String) = label(text, 12.5f, Look.INK, Look.medium).apply {
+    setPadding(dp(7), dp(3), dp(7), dp(3))
+    background = plate(Color.argb(56, 255, 255, 255), dp(5).toFloat())
+}
+
+/** A name with a softer line below it. */
+fun two(name: String, about: String) = android.text.SpannableStringBuilder(name).apply {
+    if (about.isEmpty()) return@apply
+    append("\n")
+    val from = length
+    append(about)
+    setSpan(android.text.style.RelativeSizeSpan(0.82f), from, length, 0)
+}
 
 fun Context.button(text: String, press: (View) -> Unit) = label(text, 16f, Look.INK, Look.medium).apply {
     isFocusable = true

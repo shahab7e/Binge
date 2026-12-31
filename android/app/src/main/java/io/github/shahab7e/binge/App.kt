@@ -29,6 +29,23 @@ class App private constructor(val context: Context) {
         }
     }
 
+    /** For questions to other servers, which must not hold up the library. */
+    private val aside = Executors.newCachedThreadPool { Thread(it, "aside") }
+    fun <T> askAside(work: () -> T, failed: (String) -> Unit, done: (T) -> Unit) = aside.execute {
+        try {
+            open()
+            val answer = work()
+            main.post { done(answer) }
+        } catch (e: Exception) {
+            main.post { failed(plain(e)) }
+        }
+    }
+
+    /** Subtitles are wanted in the language of the TV first, then in English. */
+    val language: String = java.util.Locale.getDefault().language.let { if (it == "iw") "he" else it }
+    val languages = listOf(language, "en").distinct()
+    fun key(name: String) = vault.read(name)?.takeIf { it.isNotBlank() }
+
     @Synchronized private fun open() {
         if (opened) return
         Core.call("open", "dir" to File(context.filesDir, "library").path)
@@ -99,7 +116,10 @@ class App private constructor(val context: Context) {
             card.poster?.let { wanted += "w342" to it }
             card.backdrop?.let { wanted += "w300" to it; wanted += "w1280" to it }
             (card.backdrop ?: card.poster)?.let { wanted += "w92" to it }
-            if (card.show) (Core.call("details", "id" to card.id) as? org.json.JSONObject)?.optJSONArray("files").objects().mapNotNull { it.text("still") }.forEach { wanted += "w300" to it }
+            card.logo?.let { wanted += "w500" to pictures.logo(it) }
+            val more = Core.call("details", "id" to card.id) as? org.json.JSONObject ?: continue
+            more.optJSONArray("people").objects().take(12).mapNotNull { it.text("photo") }.forEach { wanted += "w185" to it }
+            if (card.show) more.optJSONArray("files").objects().mapNotNull { it.text("still") }.forEach { wanted += "w300" to it }
         }
         return pictures.fetch(wanted) { done, all -> if (done % 5 == 0) tell("Fetching pictures, $done of $all") }
     }

@@ -72,6 +72,7 @@ class PhoneSetup(private val given: (Map<String, String>) -> String) {
 <form method=post autocomplete=off><label>Code shown on the TV</label><input name=code inputmode=numeric required maxlength=6>
 <h2>A folder on your PC or NAS</h2><label>Folder</label><input name=folder placeholder="\\192.168.1.20\films" autocapitalize=off><label>User name</label><input name=user autocapitalize=off><label>Password</label><input name=password type=password>
 <h2>Posters</h2><p>A free TMDB key, from <a href="https://www.themoviedb.org/settings/api">themoviedb.org</a>.</p><label>TMDB key or token</label><input name=tmdb type=password autocapitalize=off>
+<h2>Subtitles</h2><p>A free key from <a href="https://subdl.com">subdl.com</a> finds subtitles in many languages. OpenSubtitles is optional.</p><label>SubDL key</label><input name=subdl type=password autocapitalize=off><label>OpenSubtitles key</label><input name=opensubtitles type=password autocapitalize=off>
 <button>Send to the TV</button></form><script>var c=location.hash.slice(1);if(/^[0-9]{6}${'$'}/.test(c))document.querySelector("[name=code]").value=c</script></html>"""
     }
 }

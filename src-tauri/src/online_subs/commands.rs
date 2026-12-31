@@ -3,12 +3,11 @@
 
 use super::opensubtitles::{fingerprint, OpenSubtitles};
 use super::subdl::SubDl;
-use super::{forget, keep, kept, language_in, package, rank, readable, remember, Found, Hit, Origin, Result, Wanted, LANGUAGES, LARGEST};
+use super::{describe, forget, keep, kept, language_in, package, rank, readable, remember, Found, Hit, Origin, Result, Wanted, LANGUAGES, LARGEST};
 use crate::api::{now, Library};
 use crate::mpv::Mpv;
 use crate::subtitles::Settings;
 use crate::{secrets, Player};
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::Mutex;
@@ -87,29 +86,6 @@ pub fn subs_set_languages(settings: State<Settings>, languages: Vec<String>) -> 
     settings.set_languages(languages)
 }
 
-/// What the library knows about a video, or else what its name says.
-fn describe(library: &Library, path: &str) -> Result<Wanted> {
-    let file_name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let known = library
-        .open()?
-        .query_row(
-            "SELECT t.title, t.year, CASE WHEN t.state IN ('matched', 'fixed') THEN t.tmdb_id END, f.season, f.first_episode, t.state
-             FROM files f JOIN titles t ON t.id = f.title_id WHERE f.path = ?1",
-            [path],
-            |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-        )
-        .optional()
-        .map_err(|e| format!("library database: {e}"))?;
-    Ok(match known {
-        Some((text, year, tmdb_id, season, episode)) => Wanted { text, year, tmdb_id, season, episode, file_name, ..Default::default() },
-        None => {
-            let parsed = crate::naming::parse(Path::new(path), Path::new(path).parent().unwrap_or(Path::new("")), super::next_year());
-            let episode = parsed.episode.as_ref();
-            Wanted { text: parsed.title.clone(), year: parsed.year, season: episode.map(|e| e.season.into()), episode: episode.map(|e| e.first.into()), file_name, ..Default::default() }
-        }
-    })
-}
-
 #[derive(Serialize)]
 pub struct Query {
     text: String,
@@ -120,7 +96,7 @@ pub struct Query {
 
 #[tauri::command(async)]
 pub fn subs_query(library: State<Library>, path: String) -> Result<Query> {
-    let w = describe(&library, &path)?;
+    let w = describe(&library.open()?, &path)?;
     Ok(Query { text: w.text, year: w.year, season: w.season, episode: w.episode })
 }
 
@@ -147,7 +123,7 @@ pub fn subs_search(library: State<Library>, settings: State<Settings>, online: S
         shown.found.clear();
         shown.turn
     };
-    let mut wanted = describe(&library, &path)?;
+    let mut wanted = describe(&library.open()?, &path)?;
     wanted.languages = settings.languages();
     if text.trim() != wanted.text.trim() {
         (wanted.text, wanted.tmdb_id, wanted.year) = (text.trim().chars().take(200).collect(), None, None);

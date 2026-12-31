@@ -117,7 +117,7 @@ class PlayerActivity : Activity() {
         val load = DefaultLoadControl.Builder().setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)).setTargetBufferBytes(bytes)
             // Least and most are the same, so that loading never rests: on a network that is barely fast enough every second counts.
             .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(90_000, 90_000, 700, 4_000).build()
-        val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage("fa").setTunnelingEnabled(false)) }
+        val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage(app.language.takeIf { it != "en" }).setTunnelingEnabled(false)) }
         return ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(choice).setMediaSourceFactory(DefaultMediaSourceFactory(Sources(app.smb)))
             .setSeekParameters(SeekParameters.CLOSEST_SYNC).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -145,12 +145,30 @@ class PlayerActivity : Activity() {
         Thread(beside, "subtitles").start()
         app.ask({
             val at = if (fromStart) 0L else (Core.call("start", "path" to path) as? Number)?.toDouble()?.times(1000)?.toLong() ?: 0L
-            at to runCatching { beside.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(emptyList())
-        }) { (at, subtitles) ->
+            Triple(at, runCatching { Subtitles.kept(app, path) }.getOrDefault(emptyList()), runCatching { beside.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(emptyList()))
+        }) { (at, kept, beside) ->
             if (isDestroyed || paths.getOrNull(index) != path) return@ask
-            player.setMediaItem(item(path, subtitles), at)
+            this.beside = beside
+            wanted = kept.firstOrNull()?.id
+            player.setMediaItem(item(path, kept + beside), at)
             player.prepare()
             player.play()
+            show()
+        }
+    }
+
+    private var beside = emptyList<MediaItem.SubtitleConfiguration>()
+    private var wanted: String? = null // a subtitle that was chosen online; shown as soon as the player has it
+
+    /** Puts a subtitle that was just downloaded on the screen, without losing the place. */
+    private fun added(file: String) {
+        val path = paths[index]
+        app.ask({ Subtitles.kept(app, path) }) { kept ->
+            if (isDestroyed || paths.getOrNull(index) != path) return@ask
+            wanted = file
+            player.setMediaItem(item(path, kept + beside), player.currentPosition)
+            player.prepare()
+            closePanel()
             show()
         }
     }
@@ -188,6 +206,13 @@ class PlayerActivity : Activity() {
             draw()
         }
         override fun onIsPlayingChanged(playing: Boolean) { if (!playing) keep(); draw() }
+        override fun onTracksChanged(tracks: Tracks) {
+            val file = wanted ?: return
+            // The player puts a number before the names of added files.
+            val group = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.getTrackFormat(0).id?.endsWith(file) == true } ?: return
+            wanted = null
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build()
+        }
         override fun onCues(cues: CueGroup) = captions.setCues(cues.cues)
         override fun onVideoSizeChanged(size: VideoSize) = fit(size)
         override fun onRenderedFirstFrame() { Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - begun} ms"); say(null) }
@@ -269,7 +294,7 @@ class PlayerActivity : Activity() {
         frame.addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
         frame.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) frame.post { fit(player.videoSize) } }
         captions = SubtitleView(this).apply {
-            setStyle(CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, Look.medium))
+            setStyle(CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, Look.subtitles))
             setFractionalTextSize(0.058f)
             setBottomPaddingFraction(0.06f)
         }
@@ -405,6 +430,7 @@ class PlayerActivity : Activity() {
             if (type == C.TRACK_TYPE_TEXT) choice("Off", groups.none { it.isSelected }) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build() }
             groups.forEach { group -> choice(describe(group), group.isSelected) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0)).build() } }
         }
+        list.put(button("Find subtitles online") { find() }.apply { gravity = Gravity.START }, MATCH_PARENT, gap = 10)
         if (paths.size > 1) {
             head("Episodes")
             if (index > 0) choice("Previous: ${names[index - 1]}", false) { step(-1) }
@@ -413,6 +439,19 @@ class PlayerActivity : Activity() {
         head("Picture")
         val v = video
         list.put(label(listOfNotNull(v?.let { "${it.width} × ${it.height}" + if (rate > 0) ", ${"%.3f".format(Locale.US, rate).trimEnd('0').trimEnd('.')} pictures a second" else "" }, v?.let(::range), decoder.ifEmpty { null }?.let { "Decoder $it" }, "Sound ${audioDecoder.ifEmpty { "passed on untouched" }}", "$dropped pictures left out", "${player.totalBufferedDuration / 1000} s read ahead", if (speed > 0 && needs() > 0) "Network ${speed.roundToInt()} Mbit/s, the film needs ${needs().roundToInt()}" else null).joinToString("\n"), 13f, Look.SOFT, lines = 8).apply { setLineSpacing(dp(4).toFloat(), 1f) }, gap = 6)
+        side(list)
+    }
+
+    private fun find() {
+        val list = column()
+        list.put(label("Find subtitles", 18f, face = Look.medium))
+        list.put(Finder(this, app, paths[index]) { added(it) }, MATCH_PARENT, gap = 10)
+        side(list)
+    }
+
+    /** Shows `list` at the right, in place of what was there. */
+    private fun side(list: LinearLayout) {
+        panel?.let(frame::removeView)
         val scroll = ScrollView(this).apply {
             setPadding(dp(26), dp(20), dp(26), dp(26))
             clipToPadding = false
@@ -422,7 +461,8 @@ class PlayerActivity : Activity() {
         }
         frame.addView(scroll, FrameLayout.LayoutParams(dp(380), MATCH_PARENT, Gravity.END))
         panel = scroll
-        scroll.post { (list.getFocusables(View.FOCUS_DOWN).firstOrNull())?.requestFocus() }
+        scroll.isFocusable = true
+        scroll.post { if (!list.hasFocus()) (list.getFocusables(View.FOCUS_DOWN).firstOrNull() ?: scroll).requestFocus() }
         cover(false)
     }
 

@@ -35,6 +35,7 @@ class Card(json: JSONObject) {
     val rating = if (json.isNull("rating")) null else json.getDouble("rating")
     val poster = json.text("poster")
     val backdrop = json.text("backdrop")
+    val logo = json.text("logo")
     val overview = json.text("overview")
     val runtime = json.number("runtime")
     val genres: List<String> = json.getJSONArray("genres").let { a -> List(a.length()) { a.getString(it) } }

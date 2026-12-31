@@ -46,3 +46,7 @@ debug = false
 [profile.release]
 lto = "thin"
 strip = true
+
+[lints.rust]
+# Set for the Android TV version, which shares some of these files.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(binge_tv)"] }
