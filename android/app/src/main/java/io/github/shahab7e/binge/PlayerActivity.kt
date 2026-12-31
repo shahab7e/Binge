@@ -121,7 +121,7 @@ class PlayerActivity : Activity() {
         val load = DefaultLoadControl.Builder().setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)).setTargetBufferBytes(bytes)
             // Least and most are the same, so that loading never rests: on a network that is barely fast enough every second counts.
             .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(90_000, 90_000, 700, 4_000).build()
-        val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage(app.language.takeIf { it != "en" }).setTunnelingEnabled(false)) }
+        val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage(app.languages.first().takeIf { it != "en" }).setTunnelingEnabled(false)) }
         return ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(choice).setMediaSourceFactory(DefaultMediaSourceFactory(Sources(app.smb), Readers()))
             .setSeekParameters(SeekParameters.CLOSEST_SYNC).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -287,7 +287,19 @@ class PlayerActivity : Activity() {
         val shape = size.width * size.pixelWidthHeightRatio / size.height
         val (w, h) = frame.width to frame.height
         val wide = shape > w.toFloat() / h
-        surface.layoutParams = FrameLayout.LayoutParams(if (wide) MATCH_PARENT else (h * shape).roundToInt(), if (wide) (w / shape).roundToInt() else MATCH_PARENT, Gravity.CENTER)
+        // Filled, the longer side reaches over the edge of the screen, where it is cut off.
+        surface.layoutParams = if (shaped == 2) FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+            else if (wide == (shaped == 0)) FrameLayout.LayoutParams(w, (w / shape).roundToInt(), Gravity.CENTER) else FrameLayout.LayoutParams((h * shape).roundToInt(), h, Gravity.CENTER)
+    }
+    private var shaped = 0
+
+    /** A button that goes on to the next choice with every press and stays where it is. */
+    private fun LinearLayout.turn(name: String, now: () -> String, next: () -> Unit) {
+        val b = button("", Kind.PLAIN) {}
+        fun write() { b.text = "$name   ${now()}" }
+        b.setOnClickListener { next(); write() }
+        write()
+        put(b, MATCH_PARENT, gap = 4)
     }
 
     private fun step(by: Int) {
@@ -499,6 +511,7 @@ class PlayerActivity : Activity() {
     private fun subtitles() {
         val list = column()
         list.tracks(C.TRACK_TYPE_TEXT)
+        list.turn("Size", { App.SIZES[app.letters].first }) { app.letters = (app.letters + 1) % App.SIZES.size; captions.setFractionalTextSize(App.SIZES[app.letters].second) }
         list.put(View(this).apply { setBackgroundColor(ink(12)) }, MATCH_PARENT, 2, gap = 6)
         list.put(button("Find subtitles online", Kind.PLAIN, R.drawable.i_search) { find() }, MATCH_PARENT, gap = 6)
         side("Subtitles", list)
@@ -508,6 +521,8 @@ class PlayerActivity : Activity() {
 
     private fun info() {
         val list = column()
+        list.turn("Picture", { SHAPES[shaped] }) { shaped = (shaped + 1) % SHAPES.size; fit(player.videoSize) }
+        list.turn("Speed", { "${SPEEDS[SPEEDS.indexOfFirst { it == player.playbackParameters.speed }.coerceAtLeast(0)]} ×" }) { player.setPlaybackSpeed(SPEEDS[(SPEEDS.indexOfFirst { it == player.playbackParameters.speed } + 1) % SPEEDS.size]) }
         val v = video
         listOf(
             "Picture" to v?.let { "${it.width} × ${it.height}, ${range(it)}" },
@@ -599,6 +614,8 @@ class PlayerActivity : Activity() {
     companion object {
         const val TAG = "BingePlayer"
         private const val BEATS = 72
+        private val SHAPES = listOf("Fit", "Fill", "Stretch")
+        private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
         private val PLAYING = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE)
         private val MOVES = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK)
         fun start(from: Activity, films: List<Pair<String, String>>, index: Int = 0, fromStart: Boolean = false) = from.startActivity(

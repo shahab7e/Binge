@@ -43,7 +43,11 @@ class App private constructor(val context: Context) {
 
     /** Subtitles are wanted in the language of the TV first, then in English. */
     val language: String = java.util.Locale.getDefault().language.let { if (it == "iw") "he" else it }
-    val languages = listOf(language, "en").distinct()
+    var languages: List<String>
+        get() = prefs.getString("languages", null)?.split(',')?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: listOf(language, "en").distinct()
+        set(value) = prefs.edit().putString("languages", value.joinToString(",")).apply()
+    /** Those one can choose from, with the one of the TV first. */
+    val tongues = (listOf(language) + listOf("fa", "en", "ar", "tr", "de", "fr", "es")).distinct()
     private val prefs = context.getSharedPreferences("look", Context.MODE_PRIVATE)
     /** Whether the screen may change its rate for a film although it goes dark for that. */
     var filmRate: Boolean
