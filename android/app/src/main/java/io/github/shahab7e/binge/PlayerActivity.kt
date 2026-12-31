@@ -447,8 +447,14 @@ class PlayerActivity : Activity() {
     }
 
     // ------------------------------------------------------------ coming and going
-    override fun onStart() { super.onStart(); main.post(tick) }
-    override fun onStop() { super.onStop(); main.removeCallbacksAndMessages(null); keep(); player.pause() }
+    /** Between two packets the Wi-Fi of a TV likes to doze, and looks around for other networks. Not during a film. */
+    private val awake by lazy {
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        @Suppress("DEPRECATION") val kind = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi.createWifiLock(kind, "Binge:film").apply { setReferenceCounted(false) }
+    }
+    override fun onStart() { super.onStart(); runCatching { awake.acquire() }; main.post(tick) }
+    override fun onStop() { super.onStop(); runCatching { awake.release() }; main.removeCallbacksAndMessages(null); keep(); player.pause() }
     override fun onDestroy() { player.release(); super.onDestroy() }
 
     /** A film starts once the buffer for its sound is full. For DTS-HD the usual one is made for the highest rate
