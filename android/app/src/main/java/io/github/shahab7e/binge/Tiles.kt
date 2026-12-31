@@ -46,6 +46,9 @@ class Framed(context: Context, private val radius: Float = 6f, private val round
         app.pictures.show(path, size, picture) { if (it) words.visibility = INVISIBLE }
     }
 
+    /** Keeps the title clear of what else stands at the foot of the picture. */
+    fun raise(by: Int) = words.setPadding(dp(9), dp(9), dp(9), dp(by))
+
     fun on(focused: Boolean) {
         background = if (focused) context.ring(radius, round) else null
         // The ring sets a padding of its own.
@@ -108,6 +111,7 @@ class GoingTile(private val ui: MainActivity) : Tile(ui) {
     var focused: () -> Unit = {}
 
     init {
+        frame.raise(30)
         left.apply {
             gravity = Gravity.BOTTOM
             setCompoundDrawables(ui.icon(R.drawable.i_play_full, 10), null, null, null)

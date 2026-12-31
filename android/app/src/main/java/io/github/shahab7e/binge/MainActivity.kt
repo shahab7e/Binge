@@ -76,7 +76,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         app = App.of(this)
         Look.prepare(this)
-        root = FrameLayout(this).apply { setBackgroundColor(Look.tone.ground); clipChildren = false }
+        root = FrameLayout(this).apply { setBackgroundColor(Look.tone.ground) }
         pictures = List(2) { ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f } }
         behind = FrameLayout(this).apply { pictures.forEach { addView(it, FrameLayout.LayoutParams(MATCH_PARENT, 0)) } }
         root.addView(behind, MATCH_PARENT, MATCH_PARENT)
@@ -89,8 +89,14 @@ class MainActivity : Activity() {
         root.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             if (new == null) return@addOnGlobalFocusChangeListener
             if (inside(new, stage)) stack.lastOrNull()?.focus = new
-            else if (!turning && old != null && inside(new, rail) && inside(old, stage)) rail.current().let { if (it !== new) it.post { it.requestFocus() } }
+            else if (!turning && old != null && inside(new, rail) && inside(old, stage)) {
+                // Only the left key leads to the menu. Where a page ends, up and down stay where they are.
+                val to = if (lastKey == KeyEvent.KEYCODE_DPAD_UP || lastKey == KeyEvent.KEYCODE_DPAD_DOWN) old else rail.current()
+                if (to !== new) to.post { to.requestFocus() }
+            }
         }
+        // Something always has the focus, or the remote control would do nothing.
+        root.viewTreeObserver.addOnGlobalLayoutListener { if (!turning && panel == null && hasWindowFocus() && tries == 0 && currentFocus?.isShown != true) root.post { if (!turning && panel == null && currentFocus?.isShown != true) enter() } }
         app.watchers += watcher
         app.follow()
         show(home, clear = true)
@@ -127,6 +133,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ from screen to screen
     private var turning = false
+    private var lastKey = 0
 
     fun go(screen: Screen) = show(screen)
     fun top(tab: String) {
@@ -182,11 +189,15 @@ class MainActivity : Activity() {
         val old = screen.focus?.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable && inside(it, stage) }
         if (old?.requestFocus() == true) return
         val first = screen.first()?.takeIf { it.isAttachedToWindow }
+        // A list that was just filled has its first tile a moment later.
+        if (first == null && tries < 6) { tries++; screen.view.postDelayed({ if (showing(screen) && panel == null && currentFocus?.let { inside(it, stage) } != true) enter() }, 60); return }
+        tries = 0
         if (first?.requestFocus() == true) return
         if (screen.view.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isClickable || it is android.widget.EditText }?.requestFocus() != true) { parked = true; rail.current().requestFocus() }
     }
     /** The focus waits in the menu, because the page has nothing to give it yet. */
     private var parked = false
+    private var tries = 0
     /** For screens that fill themselves a moment after they were opened. */
     fun ready(screen: Screen) = screen.view.post { if (stack.lastOrNull() === screen && panel == null && currentFocus.let { it == null || !it.isShown || (parked && it === rail.current()) }) enter() }
 
@@ -195,11 +206,16 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (down) lastKey = event.keyCode
         if (event.keyCode == KeyEvent.KEYCODE_BACK && canGoBack()) {
             if (!down) if (panel != null) closePanel() else back()
             return true
         }
-        if (panel == null && down && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && currentFocus?.let { inside(it, rail) } == true) { enter(); return true }
+        if (panel == null && down && currentFocus?.let { inside(it, rail) } == true) when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { enter(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { rail.move(-1); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { rail.move(1); return true }
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -224,7 +240,7 @@ class MainActivity : Activity() {
                 setImageBitmap(art.picture)
                 alpha = 0f
                 bringToFront()
-                animate().alpha(1f).setDuration(420).withEndAction { old.alpha = 0f; old.setImageDrawable(null); old.tag = null }.start()
+                animate().alpha(1f).setDuration(420).withEndAction { if (pictures[front] !== old) { old.alpha = 0f; old.setImageDrawable(null); old.tag = null } }.start()
             }
         }
     }
@@ -343,6 +359,11 @@ class MainActivity : Activity() {
             entries[now]?.let { paint(it, false) }
             if (name != null) now = name
             entries[now]?.let { paint(it, true) }
+        }
+        /** Up and down stay within the menu. */
+        fun move(by: Int) {
+            val all = (0 until upper.childCount).map(upper::getChildAt) + listOf("Support", "Settings").mapNotNull { entries[it] }
+            all.getOrNull(all.indexOf(findFocus()) + by)?.requestFocus()
         }
         fun current(): View = entries[now] ?: entries.values.first()
         fun say(text: String?) { status.text = text }

@@ -92,7 +92,7 @@ grep -qF "Resume" "$out/w.xml" && ok "and the place is remembered" || bad "and t
 shot title2
 go_to "Find subtitles"; key DPAD_CENTER; until_seen "Binge needs a key" 8 && ok "the page to find subtitles opens" || bad "the page to find subtitles opens"
 shot find; key BACK; until_seen "Mark as watched" 8 && ok "and leads back" || bad "and leads back"
-key BACK; sleep 2; until_seen "Recently added" 8 && ok "and to Home" || bad "and to Home"
+key BACK; sleep 2; until_seen "Resume" 8 && ok "and to Home" || bad "and to Home"
 grep -qF "Continue watching" "$out/w.xml" && ok "with Continue watching" || bad "with Continue watching"
 shot home3
 go_to "Tide House"; key DPAD_CENTER; sleep 2; key DPAD_DOWN DPAD_DOWN DPAD_DOWN; until_seen "Episode 2" 8 && ok "a series shows its episodes" || bad "a series shows its episodes"
@@ -107,7 +107,16 @@ key BACK; sleep 1; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
 # With LOOK set to a library with drawn pictures, every page is photographed for a comparison with the desktop version.
 if [ -d "${LOOK:-}" ]; then
-sudo rm -rf "$lib"/*; while IFS= read -r f; do mkdir -p "$lib/$(dirname "$f")"; cp "$clips/bars.mkv" "$lib/$f"; done < "$LOOK/files.txt"; chmod -R a+rX "$lib"
+  sudo rm -rf "$lib"/*; while IFS= read -r f; do mkdir -p "$lib/$(dirname "$f")"; cp "$clips/bars.mkv" "$lib/$f"; done < "$LOOK/files.txt"; chmod -R a+rX "$lib"
+  # The files are others than those the library was made from. It must not notice, or it would forget where they were stopped.
+  python3 - "$LOOK/library.db" "$lib" <<'PY'
+import os, sqlite3, sys
+d = sqlite3.connect(sys.argv[1])
+for (path,) in d.execute("SELECT path FROM files").fetchall():
+    s = os.stat(sys.argv[2] + path[len("/smb/10.0.2.2/films"):])
+    d.execute("UPDATE files SET size = ?, modified = ? WHERE path = ?", (s.st_size, int(s.st_mtime), path))
+d.commit()
+PY
   adb shell am force-stop $app; adb push "$LOOK" /data/local/tmp/look > /dev/null; adb shell chmod -R a+rX /data/local/tmp/look
   adb shell "run-as $app sh -c 'rm -rf files/library files/pictures; mkdir -p files/library; cp /data/local/tmp/look/library.db files/library/; cp -r /data/local/tmp/look/pictures files/pictures; ls files/pictures'" | tr '\n' ' '; echo
   adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 14; shot look-home
