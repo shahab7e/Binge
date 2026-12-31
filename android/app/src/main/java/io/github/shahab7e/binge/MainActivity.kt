@@ -190,7 +190,7 @@ class MainActivity : Activity() {
         if (old?.requestFocus() == true) return
         val first = screen.first()?.takeIf { it.isAttachedToWindow }
         // A list that was just filled has its first tile a moment later.
-        if (first == null && tries < 8) { tries++; screen.view.postDelayed({ if (!showing(screen) || panel != null || settled()) tries = 0 else enter() }, 60); return }
+        if (first == null && tries < 8) { tries++; parked = true; screen.view.postDelayed({ if (!showing(screen) || panel != null || settled()) tries = 0 else enter() }, 60); return }
         tries = 0
         if (first?.requestFocus() == true) return
         if (screen.view.getFocusables(View.FOCUS_DOWN).firstOrNull { it.isClickable || it is android.widget.EditText }?.requestFocus() != true) { parked = true; rail.current().requestFocus() }
@@ -211,7 +211,7 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
-        if (down) lastKey = event.keyCode
+        if (down) { lastKey = event.keyCode; parked = false }
         if (event.keyCode == KeyEvent.KEYCODE_BACK && canGoBack()) {
             if (!down) if (panel != null) closePanel() else back()
             return true
