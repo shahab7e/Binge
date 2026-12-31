@@ -25,6 +25,9 @@ printf '[global]\nmap to guest = never\nserver min protocol = SMB2\n[films]\npat
 sudo useradd -M binge 2>/dev/null; printf 'pa ss&1\npa ss&1\n' | sudo smbpasswd -s -a binge > /dev/null; sudo systemctl restart smbd; chmod -R a+rX $lib
 
 adb install -r "$apk" > /dev/null && ok "installs, $(du -k "$apk" | cut -f1) KB" || bad "installs"
+# A TV in Persian writes numbers with other digits, which neither the code nor the square may do.
+adb shell cmd locale set-app-locales $app --user 0 --locales fa
+adb shell cmd locale get-app-locales $app --user 0
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity | grep -E "TotalTime" | sed 's/^/      cold start /'
 until_seen "Where are your films?" && ok "asks for a folder at the first start" || bad "asks for a folder"

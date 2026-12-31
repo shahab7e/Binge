@@ -31,7 +31,12 @@ jobs:
           ls -la ../app/src/main/jniLibs/*
       - name: APK
         working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.BINGE_KEYSTORE_BASE64 }}
+          BINGE_KEYSTORE_PASSWORD: ${{ secrets.BINGE_KEYSTORE_PASSWORD }}
         run: |
+          # Copies of this repository have no key; their versions are signed for testing.
+          if [ -n "$KEYSTORE" ]; then export BINGE_KEYSTORE=$RUNNER_TEMP/binge.p12; echo "$KEYSTORE" | base64 -d > "$BINGE_KEYSTORE"; trap 'rm -f "$BINGE_KEYSTORE"' EXIT; fi
           gradle --no-daemon -q :app:assembleRelease && cp app/build/outputs/apk/release/*.apk ../Binge-android-tv.apk
           gradle --no-daemon -q :app:assembleRelease -Pabi=x86 && cp app/build/outputs/apk/release/*.apk ../emulator.apk
           ls -la ../*.apk; unzip -lv ../Binge-android-tv.apk | sort -k3 -n -r | head -24
