@@ -12,7 +12,7 @@ import java.security.SecureRandom
  * a small page on the home network takes it from a phone or a PC. It answers only to
  * the code on the TV, never shows what is saved, and closes together with Settings.
  */
-class PhoneSetup(private val given: (Map<String, String>) -> String?) {
+class PhoneSetup(private val given: (Map<String, String>) -> String) {
     private val door = ServerSocket(0, 8)
     val code: String = "%06d".format(java.util.Locale.US, SecureRandom().nextInt(1_000_000))
     val address: String? = home()?.let { "http://$it:${door.localPort}" }
@@ -49,7 +49,7 @@ class PhoneSetup(private val given: (Map<String, String>) -> String?) {
             said = when {
                 wrong >= 5 -> "Too many wrong codes. Open Settings on the TV again."
                 fields["code"].orEmpty().map { if (it.isDigit()) Character.digit(it, 10).digitToChar() else it }.joinToString("") != code -> { wrong++; "This is not the code on the TV." }
-                else -> given(fields)?.let { "Not saved: $it" } ?: "Saved. You can put the phone away."
+                else -> given(fields)
             }
         }
         val page = PAGE.replace("<!--SAID-->", said?.let { "<p class=said>${it.replace("&", "&amp;").replace("<", "&lt;")}</p>" } ?: "").toByteArray()

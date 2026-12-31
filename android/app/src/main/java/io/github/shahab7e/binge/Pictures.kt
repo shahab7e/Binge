@@ -18,7 +18,9 @@ import java.util.concurrent.TimeUnit
 
 /** Posters and backdrops from TMDB: fetched once, kept on the TV, held in graphics memory where Android allows it. */
 class Pictures(context: Context) {
-    private val dir = File(context.cacheDir, "pictures")
+    // Not among the files Android may throw away: on some networks TMDB is out of reach most of the time.
+    private val dir = File(context.filesDir, "pictures")
+    init { File(context.cacheDir, "pictures").let { old -> if (old.isDirectory && !old.renameTo(dir)) old.deleteRecursively() } }
     private val main = Handler(Looper.getMainLooper())
     private val held = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
@@ -55,8 +57,21 @@ class Pictures(context: Context) {
         return BitmapFactory.decodeFile(file(size, path).path, options)?.also { held.put(key, it) }
     }
 
+    private fun place(size: String, path: String) = File(dir, "$size/${path.trimStart('/').filter { it.isLetterOrDigit() || it in "._-" }}")
+
+    /** Fetches what is not here yet, so that everything is there when TMDB is not. Returns false once TMDB is out of reach. */
+    fun fetch(wanted: List<Pair<String, String>>, step: (Int, Int) -> Unit): Boolean {
+        val missing = wanted.distinct().filter { (size, path) -> place(size, path).length() == 0L }
+        var failures = 0
+        missing.forEachIndexed { i, (size, path) ->
+            step(i, missing.size)
+            try { file(size, path); failures = 0 } catch (_: java.io.FileNotFoundException) { failures = 0 } catch (_: java.io.IOException) { if (++failures == 3) return false }
+        }
+        return true
+    }
+
     private fun file(size: String, path: String): File {
-        val file = File(dir, "$size/${path.trimStart('/').filter { it.isLetterOrDigit() || it in "._-" }}")
+        val file = place(size, path)
         if (file.length() > 0) return file
         file.parentFile!!.mkdirs()
         val part = File(file.path + "." + Thread.currentThread().id)

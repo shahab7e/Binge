@@ -53,10 +53,11 @@ class MainActivity : Activity() {
         root.addView(stage, MATCH_PARENT, MATCH_PARENT)
         setContentView(root)
         app.watchers += watcher
+        app.follow()
         load(first = true)
     }
 
-    override fun onStart() { super.onStart(); if (loaded) { load(); page?.refresh() } }
+    override fun onStart() { super.onStart(); if (loaded) { load(); page?.refresh(); if (app.waiting) app.refresh() } }
     override fun onDestroy() { app.watchers -= watcher; page?.close(); super.onDestroy() }
 
     private var lastLoad = 0L
@@ -410,7 +411,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ settings
     private inner class Settings : Page(ScrollView(this@MainActivity)) {
-        private val said = label("", 15f, Look.WARN, lines = 3)
+        private val said = label("", 15f, Look.WARN, lines = 6)
         private val places = column()
         private val key = label("", 14f, Look.SOFT, lines = 2)
         private val phone = runCatching { PhoneSetup { take(it) } }.getOrNull()
@@ -464,38 +465,45 @@ class MainActivity : Activity() {
 
         private fun give(fields: Map<String, String>) {
             said.text = "One moment"
-            Thread { val wrong = take(fields); main.post { said.text = wrong ?: "Saved"; refresh() } }.start()
+            Thread { val wrong = take(fields); main.post { said.text = wrong; refresh() } }.start()
         }
 
-        /** Tries what was entered before keeping it. Returns what is wrong, or null. */
-        private fun take(fields: Map<String, String>): String? {
+        /** Tries what was entered before keeping it, and says how it went. */
+        private fun take(fields: Map<String, String>): String {
             try {
                 val folder = fields["folder"].orEmpty()
                 val tmdb = fields["tmdb"].orEmpty()
-                if (folder.isBlank() && tmdb.isBlank()) return "nothing was entered"
+                if (folder.isBlank() && tmdb.isBlank()) return "Not saved: nothing was entered"
                 if (folder.isNotBlank()) {
                     val path = SmbPath.from(folder)
                     val at = SmbPath(path)
-                    if (at.host.isEmpty() || at.share.isEmpty()) return "write the server and the folder, such as \\\\192.168.1.20\\films"
+                    if (at.host.isEmpty() || at.share.isEmpty()) return "Not saved: write the server and the folder, such as \\\\192.168.1.20\\films"
                     val old = app.vault.read("smb:${at.host}")
                     if (!fields["user"].isNullOrBlank()) app.smb.remember(at.host, fields["user"]!!, fields["password"].orEmpty())
                     app.smb.forget(at.host)
                     try { app.smb.list(path) } catch (e: Exception) { app.vault.write("smb:${at.host}", old.orEmpty()); throw e }
                     wait { Core.call("add", "path" to path) }
                 }
-                if (tmdb.isNotBlank()) { wait { Core.call("check", "key" to tmdb) }; app.vault.write("tmdb", tmdb) }
-                main.post { said.text = "Saved"; refresh(); app.refresh() }
-                return null
+                var said = "Saved."
+                if (tmdb.isNotBlank()) {
+                    val away = wait { Core.call("check", "key" to tmdb) }
+                    app.vault.write("tmdb", tmdb)
+                    if (away is String) said = "Saved, but TMDB cannot be reached from here now: $away.\nIf your network blocks TMDB, open Binge once with a VPN turned on, until it no longer says that it is fetching. It keeps all posters and details on this TV, so the VPN can go off again."
+                }
+                main.post { this.said.text = said; refresh(); app.refresh() }
+                return said
             } catch (e: Exception) {
                 val refused = generateSequence<Throwable>(e) { it.cause }.take(6).any { it is com.hierynomus.mssmb2.SMBApiException }
-                return App.plain(e) + if (!refused && App.behindVpn(this@MainActivity)) ". A VPN is on; turn it off or leave Binge out of it" else ""
+                return "Not saved: " + App.plain(e) + if (!refused && App.behindVpn(this@MainActivity)) ". A VPN is on; turn it off or leave Binge out of it" else ""
             }
         }
 
-        private fun wait(work: () -> Any?) {
-            val done = java.util.concurrent.ArrayBlockingQueue<String>(1)
-            app.ask({ work(); "" }, { done.add(it) }) { done.add(it) }
-            done.poll(40, java.util.concurrent.TimeUnit.SECONDS)?.let { if (it.isNotEmpty()) throw java.io.IOException(it) } ?: throw java.io.IOException("no answer")
+        private fun wait(work: () -> Any?): Any? {
+            val done = java.util.concurrent.ArrayBlockingQueue<Pair<Any?, String?>>(1)
+            app.ask({ work() }, { done.add(null to it) }) { done.add(it to null) }
+            val (answer, wrong) = done.poll(100, java.util.concurrent.TimeUnit.SECONDS) ?: throw java.io.IOException("no answer")
+            if (wrong != null) throw java.io.IOException(wrong)
+            return answer
         }
 
         private fun usb() {

@@ -93,7 +93,11 @@ fn answer(wish: Wish) -> Result<Value> {
         Wish::Start { path } => value(catalog::start_position(&open()?, &path)?),
         Wish::Progress { path, position, duration } => value(catalog::save_progress(&open()?, &path, position, duration, now())?),
         Wish::Watched { paths, watched } => value(catalog::set_watched(&open()?, &paths, watched, now())?),
-        Wish::Check { key } => value(Tmdb::new(&key).and_then(|t| t.check()).map_err(|e| e.to_string())?),
+        // Null for a good key. If TMDB cannot be asked, that says nothing about the key: the reason is the answer, not an error.
+        Wish::Check { key } => match Tmdb::new(&key).and_then(|t| t.check()) {
+            Err(metadata::Fail::Offline(why)) => value(why),
+            other => value(other.map_err(|e| e.to_string())?),
+        },
         Wish::Enrich { key } => {
             let step = |done, total| {
                 DONE.store(done, Ordering::Relaxed);

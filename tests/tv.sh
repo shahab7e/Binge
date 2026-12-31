@@ -43,6 +43,12 @@ r=$(send 000000x '\\10.0.2.2\films' binge 'pa ss&1'); [[ $r == *"not the code"* 
 r=$(send "$code" '\\10.0.2.2\films' binge 'wrong'); [[ $r == *"refused this user name or password"* ]] && ok "a wrong password is named" || bad "a wrong password is named: $r"
 r=$(send "$code" '\\10.0.2.2\nothing' binge 'pa ss&1'); [[ $r == *"no shared folder"* ]] && ok "a wrong folder is named" || bad "a wrong folder is named: $r"
 r=$(send "$code" '\\10.0.2.2\films' binge 'pa ss&1'); [[ $r == Saved* ]] && ok "the phone adds a folder on a server" || bad "the phone adds a folder: $r"
+# A made-up key. Where TMDB is blocked nobody can tell whether a key is right, so it is kept; where TMDB answers, a wrong one is refused.
+send_key() { curl -s -m 110 --data-urlencode "code=$code" --data-urlencode "tmdb=00000000000000000000000000000000" http://127.0.0.1:9111/ | grep -oE 'class=said>[^<]*' | cut -d'>' -f2; }
+r=$(send_key); [[ $r == *"did not accept"* ]] && ok "a wrong TMDB key is refused" || bad "a wrong TMDB key is refused: $r"
+adb shell settings put global private_dns_specifier nowhere.invalid; adb shell settings put global private_dns_mode hostname; sleep 5
+r=$(send_key); [[ $r == "Saved, but TMDB"* ]] && ok "without TMDB the key is saved all the same" || bad "without TMDB the key is saved all the same: $r"
+adb shell settings put global private_dns_mode opportunistic
 sleep 5; key BACK; sleep 2
 until_seen "Lantern Road" && grep -qF "Harbour" "$out/w.xml" && grep -qF "Tide House" "$out/w.xml" && ok "films and series are on Home" || bad "films and series are on Home"
 sleep 1; shot home

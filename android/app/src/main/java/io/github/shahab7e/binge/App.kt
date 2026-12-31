@@ -62,7 +62,11 @@ class App private constructor(val context: Context) {
                         try { scan(source.getLong("id"), path) } catch (e: Exception) { wrong += "${SmbPath.shown(path)}: ${plain(e)}" }
                     }
                     tell("Finding posters")
-                    vault.read("tmdb")?.let { enrich(it) }
+                    vault.read("tmdb")?.takeIf { it.isNotBlank() }?.let { key ->
+                        waiting = true
+                        enrich(key)
+                        waiting = !keepPictures()
+                    }
                 } catch (e: Exception) {
                     wrong += plain(e)
                 }
@@ -71,6 +75,33 @@ class App private constructor(val context: Context) {
             looking = false
             tell(null)
         }
+    }
+
+    /** Details or pictures are still missing, because TMDB could not be reached. */
+    @Volatile var waiting = false
+        private set
+
+    /** Another network, or a VPN that was turned on, may lead to TMDB. */
+    private val newNetwork = Runnable { if (waiting) refresh() }
+    fun follow() {
+        if (android.os.Build.VERSION.SDK_INT < 24) return
+        val net = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        runCatching {
+            net.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { main.removeCallbacks(newNetwork); main.postDelayed(newNetwork, 4000) }
+            })
+        }
+    }
+
+    private fun keepPictures(): Boolean {
+        val wanted = ArrayList<Pair<String, String>>()
+        for (card in Core.list("cards").map(::Card)) {
+            card.poster?.let { wanted += "w342" to it }
+            card.backdrop?.let { wanted += "w300" to it; wanted += "w1280" to it }
+            (card.backdrop ?: card.poster)?.let { wanted += "w92" to it }
+            if (card.show) (Core.call("details", "id" to card.id) as? org.json.JSONObject)?.optJSONArray("files").objects().mapNotNull { it.text("still") }.forEach { wanted += "w300" to it }
+        }
+        return pictures.fetch(wanted) { done, all -> if (done % 5 == 0) tell("Fetching pictures, $done of $all") }
     }
 
     private fun enrich(key: String) {
