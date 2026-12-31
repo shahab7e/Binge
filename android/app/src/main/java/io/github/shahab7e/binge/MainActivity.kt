@@ -175,9 +175,11 @@ class MainActivity : Activity() {
         rail.mark(screen.tab)
         moved(screen)
         screen.room()
-        screen.refresh()
+        screen.focus = focus
+        screen.refresh() // may begin at the top again, and then forgets the old place
+        val back = screen.focus
         screen.view.post {
-            if (stack.lastOrNull() === screen) { screen.focus = focus; enter() }
+            if (stack.lastOrNull() === screen) { screen.focus = back; enter() }
             turning = false
         }
     }
@@ -198,8 +200,17 @@ class MainActivity : Activity() {
     /** Something one can see and press has the focus. A list as a whole does not count, unless the page is nothing but text. */
     private fun settled(): Boolean {
         val now = currentFocus ?: return false
-        return now.isShown && !(parked && inside(now, rail)) && (now.isClickable || now is android.widget.EditText || now === stack.lastOrNull()?.first())
+        return now.isShown && !astray(now) && !(parked && inside(now, rail)) && (now.isClickable || now is android.widget.EditText || now === stack.lastOrNull()?.first())
     }
+    /** It has the focus, but the page came to rest somewhere else: nobody can see where they are. */
+    private fun astray(view: View): Boolean {
+        if (!inside(view, stage) || view.getGlobalVisibleRect(android.graphics.Rect())) return false
+        var v: Any? = view.parent
+        while (v is View) { if (v is androidx.recyclerview.widget.RecyclerView && v.scrollState != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) return false; v = v.parent }
+        return true
+    }
+    /** The page has moved to its beginning, and the focus goes there too. */
+    fun begin(screen: Screen) { screen.focus = null; screen.view.post { if (showing(screen) && panel == null) enter() } }
     /** The focus waits in the menu, because the page has nothing to give it yet. */
     private var parked = false
     private var tries = 0
@@ -221,6 +232,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_UP -> { rail.move(-1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> { rail.move(1); return true }
         }
+        if (panel == null && down) currentFocus?.takeIf(::astray)?.let { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, it.height), true) }
         return super.dispatchKeyEvent(event)
     }
 

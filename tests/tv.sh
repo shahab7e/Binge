@@ -84,7 +84,8 @@ white=$(convert "$out/subtitle.png" -crop "$((w / 2))x$((h / 4))+$((w / 4))+$((h
 adb shell input keyevent --longpress DPAD_RIGHT; key DPAD_RIGHT; sleep 3
 key DPAD_UP; until_seen "Subtitles" 6 && ok "the panel for sound and subtitles opens" || bad "the panel opens"
 shot panel; key BACK; sleep 1
-key DPAD_DOWN; go_to "Playback info"; shot buttons; key DPAD_CENTER; until_seen "Read ahead" 6 && ok "the buttons of the player work" || bad "the buttons of the player work"
+# Without looking in between: that takes longer than the buttons stay.
+adb shell "input keyevent DPAD_DOWN; for i in 1 2 3 4; do input keyevent DPAD_RIGHT; done"; shot buttons; key DPAD_CENTER; until_seen "Read ahead" 6 && ok "the buttons of the player work" || bad "the buttons of the player work"
 shot info; key BACK
 sleep 11; adb logcat -d -s BingePlayer | grep -oE "film [0-9.]+, screen.*" | tail -1 | sed "s/^/      /"; adb logcat -d -s BingePlayer | grep -q "rate 24.0" && ok "the rate of the film is known" || bad "the rate of the film is known"; adb logcat -d -s BingePlayer | grep " dropped " | tail -2 | sed 's/.*: at/      at/'
 sleep 4; key BACK; sleep 2

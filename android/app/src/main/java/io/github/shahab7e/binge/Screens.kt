@@ -63,8 +63,7 @@ class HomeScreen(ui: MainActivity) : Screen(ui) {
     override fun toTop(): Boolean {
         if (scrolled == 0) return false
         rows.toTop()
-        focus = null
-        view.post { first()?.requestFocus() }
+        ui.begin(this)
         return true
     }
 
