@@ -115,7 +115,8 @@ class PlayerActivity : Activity() {
         val memory = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).largeMemoryClass
         val bytes = (memory * 2 / 5).coerceIn(32, 208) shl 20
         val load = DefaultLoadControl.Builder().setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)).setTargetBufferBytes(bytes)
-            .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(15_000, 90_000, 700, 4_000).build()
+            // Least and most are the same, so that loading never rests: on a network that is barely fast enough every second counts.
+            .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(90_000, 90_000, 700, 4_000).build()
         val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage("fa").setTunnelingEnabled(false)) }
         return ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(choice).setMediaSourceFactory(DefaultMediaSourceFactory(Sources(app.smb)))
             .setSeekParameters(SeekParameters.CLOSEST_SYNC).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
