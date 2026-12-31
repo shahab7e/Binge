@@ -67,8 +67,11 @@ class TitleScreen(ui: MainActivity, first: Card) : Screen(ui) {
         if (people.isNotEmpty()) people(below, people)
         view.scrollTo(0, y)
         val back = tag?.let { body.findViewWithTag<View>(it) }
-        if (back != null) { focus = back; if (mine) back.requestFocus() } else { focus = null; if (mine) main?.requestFocus() }
+        if (back != null) { focus = back; if (mine) back.requestFocus() } else { focus = null; if (mine) { quiet = true; main?.requestFocus(); quiet = false } }
     }
+
+    /** The focus only waits on the main button until the episode it belongs to is there again. */
+    private var quiet = false
 
     private fun hero(card: Card, d: JSONObject, people: List<JSONObject>, next: Film?) {
         val hero = ui.column().apply {
@@ -106,7 +109,7 @@ class TitleScreen(ui: MainActivity, first: Card) : Screen(ui) {
         }
         hero.flush(row, gap = 9)
         // Coming back up to the buttons shows the whole picture again.
-        for (i in 0 until row.childCount) row.getChildAt(i).let { v -> val before = v.onFocusChangeListener; v.setOnFocusChangeListener { w, on -> before?.onFocusChange(w, on); if (on) view.post { view.smoothScrollTo(0, 0) } } }
+        for (i in 0 until row.childCount) row.getChildAt(i).let { v -> val before = v.onFocusChangeListener; v.setOnFocusChangeListener { w, on -> before?.onFocusChange(w, on); if (on && !quiet) view.post { view.smoothScrollTo(0, 0) } } }
     }
 
     private fun mark(files: List<Film>, watched: Boolean) = ui.app.ask({ Core.call("watched", "paths" to JSONArray(files.map { it.path }), "watched" to watched) }) { ui.load() }

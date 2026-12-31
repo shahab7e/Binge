@@ -228,8 +228,15 @@ class MainActivity : Activity() {
     fun showing(screen: Screen) = stack.lastOrNull() === screen
     fun moved(screen: Screen) { if (stack.lastOrNull() === screen) behind.translationY = -screen.scrolled.toFloat() }
 
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, answers: IntArray) {
+        super.onRequestPermissionsResult(code, names, answers)
+        (stack.lastOrNull() as? SettingsScreen)?.answered(answers.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
+        // While a page is on its way the focus waits in the menu. A second press meant the page, not the menu.
+        if ((event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) && panel == null && (turning || tries > 0 || parked) && currentFocus?.let { inside(it, rail) } == true) return true
         if (down) { lastKey = event.keyCode; parked = false }
         if (event.keyCode == KeyEvent.KEYCODE_BACK && canGoBack()) {
             if (!down) if (panel != null) closePanel() else back()

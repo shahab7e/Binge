@@ -151,12 +151,13 @@ class PlayerActivity : Activity() {
             val at = if (fromStart) 0L else (Core.call("start", "path" to path) as? Number)?.toDouble()?.times(1000)?.toLong() ?: 0L
             Triple(at, runCatching { Subtitles.kept(app, path) }.getOrDefault(emptyList()), runCatching { beside.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(emptyList()))
         }) { (at, kept, beside) ->
-            if (isDestroyed || paths.getOrNull(index) != path) return@ask
+            if (isDestroyed || isFinishing || paths.getOrNull(index) != path) return@ask
             this.beside = beside
             wanted = kept.firstOrNull()?.id
             player.setMediaItem(item(path, kept + beside), at)
             player.prepare()
-            player.play()
+            // Whoever has left meanwhile does not want to hear it.
+            player.playWhenReady = started
             show()
         }
     }
@@ -209,9 +210,11 @@ class PlayerActivity : Activity() {
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) { keep(); if (index + 1 < paths.size) step(1) else finish() }
             main.removeCallbacks(slow)
+            awake()
             if (state == Player.STATE_BUFFERING) main.postDelayed(slow, 1200) else if (state == Player.STATE_READY) say(null)
             draw()
         }
+        override fun onPlayWhenReadyChanged(plays: Boolean, why: Int) = awake()
         override fun onIsPlayingChanged(playing: Boolean) { if (!playing) keep(); draw() }
         override fun onTracksChanged(tracks: Tracks) {
             val file = wanted ?: return
@@ -231,6 +234,12 @@ class PlayerActivity : Activity() {
                 else -> "This video could not be played: ${App.plain(error)}" + if (hidden()) ".\nA VPN is on. Turn it off, or leave Binge out of it." else ""
             })
         }
+    }
+
+    /** The TV may go to sleep over a film that stands still, but not over one that runs. */
+    private fun awake() {
+        val runs = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+        if (runs) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private val measure = object : AnalyticsListener {
@@ -423,7 +432,10 @@ class PlayerActivity : Activity() {
 
     // ------------------------------------------------------------ the remote control
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (panel != null) return if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) { closePanel(); true } else super.dispatchKeyEvent(event)
+        if (panel != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) { closePanel(); return true }
+            if (event.keyCode !in PLAYING) return super.dispatchKeyEvent(event)
+        }
         val down = event.action == KeyEvent.ACTION_DOWN
         if (controls.hasFocus() && event.keyCode in MOVES) {
             // Among the buttons the keys go from one to the next. Up leads back to the film.
@@ -436,12 +448,12 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> if (down) jump(-1, event.repeatCount)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down) jump(1, event.repeatCount)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (down && event.repeatCount == 0) toggle()
-            KeyEvent.KEYCODE_MEDIA_PLAY -> if (down) { player.play(); show() }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (down && player.currentMediaItem != null) { if (player.playbackState == Player.STATE_IDLE) again() else { player.play(); show() } }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> if (down) { player.pause(); show() }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_INFO -> if (down && event.repeatCount == 0) subtitles()
             KeyEvent.KEYCODE_DPAD_DOWN -> if (down && event.repeatCount == 0) { show(); go.requestFocus(); show() }
-            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (down) step(1)
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (down) step(-1)
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (down && event.repeatCount == 0) step(1)
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (down && event.repeatCount == 0) step(-1)
             KeyEvent.KEYCODE_MEDIA_STOP -> if (down) finish()
             KeyEvent.KEYCODE_BACK -> if (event.action == KeyEvent.ACTION_UP) { if (controls.visibility == View.VISIBLE && player.isPlaying) cover(false) else finish() }
             else -> return super.dispatchKeyEvent(event)
@@ -450,10 +462,14 @@ class PlayerActivity : Activity() {
     }
 
     private fun toggle() {
-        if (player.playbackState == Player.STATE_IDLE) { say(null); player.prepare() }
+        // The film is still being opened. An empty player would think that it has come to its end.
+        if (player.currentMediaItem == null) return
+        if (player.playbackState == Player.STATE_IDLE) return again()
         player.playWhenReady = !player.playWhenReady
         show()
     }
+    /** After an error: opens the film anew where it stopped. */
+    private fun again() { say(null); player.prepare(); player.play(); show() }
 
     private val arrive = Runnable { aim?.let { player.seekTo(it) }; aim = null }
     /** While the key is held only the marker moves, faster and faster; the film goes there once it is let go. */
@@ -559,13 +575,16 @@ class PlayerActivity : Activity() {
 
     // ------------------------------------------------------------ coming and going
     /** Between two packets the Wi-Fi of a TV likes to doze, and looks around for other networks. Not during a film. */
-    private val awake by lazy {
+    private val radio by lazy {
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
         @Suppress("DEPRECATION") val kind = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
         wifi.createWifiLock(kind, "Binge:film").apply { setReferenceCounted(false) }
     }
-    override fun onStart() { super.onStart(); runCatching { awake.acquire() }; main.post(tick) }
-    override fun onStop() { super.onStop(); runCatching { awake.release() }; main.removeCallbacksAndMessages(null); keep(); player.pause() }
+    private var started = false
+    /** The page below reads the place as soon as it shows again, so it is kept before that. */
+    override fun onPause() { keep(); super.onPause() }
+    override fun onStart() { super.onStart(); started = true; runCatching { radio.acquire() }; main.post(tick) }
+    override fun onStop() { started = false; super.onStop(); runCatching { radio.release() }; main.removeCallbacksAndMessages(null); keep(); player.pause() }
     override fun onDestroy() { player.release(); super.onDestroy() }
 
     /** A film starts once the buffer for its sound is full. For DTS-HD the usual one is made for the highest rate
@@ -580,6 +599,7 @@ class PlayerActivity : Activity() {
     companion object {
         const val TAG = "BingePlayer"
         private const val BEATS = 72
+        private val PLAYING = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE)
         private val MOVES = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK)
         fun start(from: Activity, films: List<Pair<String, String>>, index: Int = 0, fromStart: Boolean = false) = from.startActivity(
             Intent(from, PlayerActivity::class.java).putStringArrayListExtra("paths", ArrayList(films.map { it.first })).putStringArrayListExtra("names", ArrayList(films.map { it.second })).putExtra("index", index).putExtra("fromStart", fromStart),

@@ -169,6 +169,7 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
         return answer
     }
 
+    fun answered(yes: Boolean) { if (yes) usb() else say("Binge may not read videos on this TV. Allow it in the settings of the TV, under Apps.") }
     private fun usb() {
         // The app's own folder on each drive tells where the drive is.
         val right = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_VIDEO else android.Manifest.permission.READ_EXTERNAL_STORAGE

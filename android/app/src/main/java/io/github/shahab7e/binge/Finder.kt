@@ -55,7 +55,8 @@ class Finder(context: Context, private val app: App, private val path: String, p
                     this.text = two(name, about(hit))
                 }, MATCH_PARENT, gap = 0)
             }
-            if (isAttachedToWindow) list.getChildAt(0)?.requestFocus()
+            // Not while another title is being typed.
+            if (isAttachedToWindow && !other.hasFocus()) list.getChildAt(0)?.requestFocus()
         }
     }
 
