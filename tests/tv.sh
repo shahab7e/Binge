@@ -24,7 +24,7 @@ ffmpeg -loglevel error -y -stream_loop 5 -i "$clips/bars.mkv" -map 0:v -map 0:a 
 python3 -c "
 import os,random
 p='$lib/Torn Map (2011).mkv'; n=os.path.getsize(p); random.seed(3)
-f=open(p,'r+b'); f.seek(n//4); f.write(random.randbytes(3000)); print('      damaged at',n//4,'of',n)"
+f=open(p,'r+b'); f.seek(n//14); f.write(random.randbytes(3000)); print('      damaged at',n//14,'of',n)"
 for e in 1 2 3; do cp "$clips/bars.mkv" "$lib/Tide House/Season 1/Tide.House.S01E0$e.mkv"; done
 python3 -c "open('$lib/Lantern Road (2015) 1080p.fa.srt','wb').write('1\n00:00:00,500 --> 00:00:40,000\nسلام دنيا\n'.encode('cp1256'))"
 printf '[global]\nmap to guest = never\nserver min protocol = SMB2\n[films]\npath = %s\nread only = yes\nvalid users = binge\n' $lib | sudo tee /etc/samba/smb.conf > /dev/null
@@ -100,9 +100,9 @@ shot series; key BACK; sleep 1
 adb logcat -c; found=
 for _ in 1 2 3 4 5 6 7 8; do screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map" && { found=1; break; }; key DPAD_UP; for _ in 1 2 3 4; do screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map" && { found=1; break 2; }; key DPAD_RIGHT; done; key DPAD_DOWN; done
 [ -n "$found" ] || bad "the damaged film is found"
-key DPAD_CENTER; until_seen "Play" 8; key DPAD_CENTER; sleep 28
+key DPAD_CENTER; until_seen "Play" 8; key DPAD_CENTER; sleep 34
 adb logcat -d -s BingePlayer | grep -E "damaged|goes on|error|at [0-9]+ dropped" | sed 's/.*BingePlayer: /      /' | tail -6
-adb logcat -d -s BingePlayer | grep -q "goes on" && ! adb logcat -d -s BingePlayer | grep -q ": error" && ok "a film with a damaged place goes on" || bad "a film with a damaged place goes on"
+adb logcat -d -s BingePlayer | grep -q "goes on" && adb logcat -d -s BingePlayer | grep -qE "at (2[2-9]|3)[0-9]{3} dropped" && ! adb logcat -d -s BingePlayer | grep -q ": error" && ok "a film with a damaged place goes on" || bad "a film with a damaged place goes on"
 key BACK; sleep 1; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
 adb shell dumpsys gfxinfo $app | grep -E "Total frames|Janky frames:|90th|99th" | sed 's/^/      /'
