@@ -181,10 +181,13 @@ class PlayerActivity : Activity() {
     private val slow = object : Runnable {
         override fun run() {
             val (has, wants) = speed to needs()
-            say(if (has > 0 && wants > 0 && has < wants * 1.15f) "Loading. Your network brings ${has.roundToInt()} Mbit/s, and this film needs ${wants.roundToInt()}.\nA cable, or a TV closer to the router, helps." else "Loading")
+            say(if (hidden()) "Loading. A VPN is on, and it can keep Binge away from your server.\nTurn it off to watch; posters that are here stay." else if (has > 0 && wants > 0 && has < wants * 1.15f) "Loading. Your network brings ${has.roundToInt()} Mbit/s, and this film needs ${wants.roundToInt()}.\nA cable, or a TV closer to the router, helps." else "Loading")
             main.postDelayed(this, 1500)
         }
     }
+
+    /** The film lies on a server at home, and a VPN may stand in between. */
+    private fun hidden() = SmbPath.isSmb(paths.getOrElse(index) { "" }) && App.behindVpn(this)
 
     // How fast the server delivers, in Mbit/s, counted only while something is being loaded.
     private var speed = 0f
@@ -221,7 +224,7 @@ class PlayerActivity : Activity() {
             say(when (error.errorCode) {
                 PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "This TV has no decoder for this video: ${video?.codecs ?: video?.sampleMimeType ?: "unknown"}"
                 PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> "This kind of file cannot be read"
-                else -> "This video could not be played: ${App.plain(error)}"
+                else -> "This video could not be played: ${App.plain(error)}" + if (hidden()) ".\nA VPN is on. Turn it off, or leave Binge out of it." else ""
             })
         }
     }
