@@ -45,6 +45,10 @@ class App private constructor(val context: Context) {
     val language: String = java.util.Locale.getDefault().language.let { if (it == "iw") "he" else it }
     val languages = listOf(language, "en").distinct()
     private val prefs = context.getSharedPreferences("look", Context.MODE_PRIVATE)
+    /** Whether the screen may change its rate for a film although it goes dark for that. */
+    var filmRate: Boolean
+        get() = prefs.getBoolean("film rate", false)
+        set(value) = prefs.edit().putBoolean("film rate", value).apply()
     var letters: Int
         get() = prefs.getInt("letters", 1).coerceIn(SIZES.indices)
         set(value) = prefs.edit().putInt("letters", value).apply()

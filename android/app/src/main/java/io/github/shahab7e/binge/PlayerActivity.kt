@@ -262,7 +262,11 @@ class PlayerActivity : Activity() {
         val screen = if (Build.VERSION.SDK_INT >= 30) display ?: return else @Suppress("DEPRECATION") windowManager.defaultDisplay
         val now = screen.mode
         fun miss(hz: Float): Float { val times = (hz / rate).roundToInt().coerceAtLeast(1); return abs(hz - times * rate) / hz }
+        // Over HDMI another rate means a new connection: the screen is dark for a moment, at the start and again
+        // when the film is left. So this only happens where the screen can do it quietly, or where it is wanted.
+        val quiet = if (Build.VERSION.SDK_INT >= 31) now.alternativeRefreshRates else FloatArray(0)
         val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight && it.refreshRate >= rate - 0.1f }
+            .filter { m -> app.filmRate || m.modeId == now.modeId || quiet.any { abs(it - m.refreshRate) < 0.01f } }
             .minWithOrNull(compareBy({ (miss(it.refreshRate) * 2000).roundToInt() }, { -it.refreshRate })) ?: return
         Log.i(TAG, "film $rate, screen ${now.refreshRate} -> ${best.refreshRate}")
         if (best.modeId != now.modeId && miss(best.refreshRate) < miss(now.refreshRate) - 0.0004f) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }

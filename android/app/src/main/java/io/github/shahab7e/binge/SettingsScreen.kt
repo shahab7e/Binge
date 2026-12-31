@@ -18,6 +18,7 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
     private val folder = ui.field("\\\\192.168.1.20\\films")
     private val spoilers = ui.line(gap = 0)
     private val sizes = ui.line(gap = 0)
+    private val rates = ui.line(gap = 0)
     private val body = ui.column().apply { clipChildren = false; setPadding(dp(MainActivity.EDGE), dp(28), dp(MainActivity.EDGE), dp(60)) }
 
     override val view = ScrollView(ui).apply { isVerticalScrollBarEnabled = false; isFocusable = false; clipToPadding = false; addView(body) }
@@ -70,6 +71,7 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
             gap = 5,
         )
         section("Series", spoilers, ui.label("Blurs the picture, name and summary of episodes you have not seen.", 12.5f, Look.SOFT, lines = 2), gap = 4)
+        section("Picture", rates, ui.label("Smoother motion, but the screen goes dark for a moment when a film begins and when you leave it.", 12.5f, Look.SOFT, lines = 2), gap = 4)
         section("Subtitles", ui.label("The size of the letters", 13f, Look.SOFT), sizes, gap = 4)
         section("Find subtitles", *(listOf<View>(words) + SERVICES.map { (name, shown) -> keyLine(name, shown) }).toTypedArray(), gap = 4)
         section("Posters and details", key, keyLine("tmdb", "TMDB"), ui.label("This product uses the TMDB API but is not endorsed or certified by TMDB.", 11.5f, Look.SOFT), gap = 5)
@@ -93,6 +95,8 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
     private fun switches() {
         spoilers.removeAllViews()
         spoilers.put(ui.button("Hide spoilers", if (ui.hideSpoilers) Kind.CHOSEN else Kind.PLAIN, if (ui.hideSpoilers) R.drawable.i_check else R.drawable.i_eye_off) { ui.hideSpoilers = !ui.hideSpoilers; switches(); spoilers.getChildAt(0).requestFocus() })
+        rates.removeAllViews()
+        rates.put(ui.button("Match the frame rate of films", if (app.filmRate) Kind.CHOSEN else Kind.PLAIN, if (app.filmRate) R.drawable.i_check else R.drawable.i_tv) { app.filmRate = !app.filmRate; switches(); rates.getChildAt(0).requestFocus() })
         sizes.removeAllViews()
         App.SIZES.forEachIndexed { i, (name, _) -> sizes.put(ui.button(name, if (i == app.letters) Kind.CHOSEN else Kind.QUIET) { app.letters = i; switches(); sizes.getChildAt(i).requestFocus() }, gap = 0) }
     }
