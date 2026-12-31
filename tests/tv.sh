@@ -117,14 +117,14 @@ for (path,) in d.execute("SELECT path FROM files").fetchall():
     d.execute("UPDATE files SET size = ?, modified = ? WHERE path = ?", (s.st_size, int(s.st_mtime), path))
 d.commit()
 PY
-  adb shell am force-stop $app; adb push "$LOOK" /data/local/tmp/look > /dev/null; adb shell chmod -R a+rX /data/local/tmp/look
+  adb shell am force-stop $app; adb install -r "$(dirname "$apk")/look.apk" > /dev/null || bad "the version for looking installs"; adb push "$LOOK" /data/local/tmp/look > /dev/null; adb shell chmod -R a+rX /data/local/tmp/look
   adb shell "run-as $app sh -c 'rm -rf files/library files/pictures; mkdir -p files/library; cp /data/local/tmp/look/library.db files/library/; cp -r /data/local/tmp/look/pictures files/pictures; ls files/pictures'" | tr '\n' ' '; echo
-  adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 14; shot look-home
+  adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 25; shot look-home
   key DPAD_RIGHT DPAD_RIGHT; sleep 3; shot look-home-next; key DPAD_DOWN; sleep 2; shot look-row
   for page in Films Series Collections Search Settings Support; do key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; go_to "$page"; key DPAD_CENTER; sleep 3; shot "look-$page"; done
   key BACK; sleep 2; key DPAD_LEFT DPAD_LEFT; go_to Series; key DPAD_CENTER; sleep 2; go_to "Tide House"; key DPAD_CENTER; sleep 4; shot look-title
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2; shot look-episodes; key DPAD_DOWN; sleep 2; shot look-people
-  key BACK; sleep 1; key BACK; sleep 2; key DPAD_CENTER; sleep 9; key DPAD_DOWN; sleep 1; shot look-player
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 3; shot look-episodes; key DPAD_DOWN; sleep 3; shot look-people
+  key BACK; sleep 1; key BACK; sleep 2; key DPAD_CENTER; sleep 25; key DPAD_DOWN; sleep 2; shot look-player
 fi
 adb shell dumpsys gfxinfo $app | grep -E "Total frames|Janky frames:|90th|99th" | sed 's/^/      /'
 adb logcat -d -s AndroidRuntime:E | grep -A12 "FATAL" | head -40

@@ -39,6 +39,7 @@ jobs:
           if [ -n "$KEYSTORE" ]; then export BINGE_KEYSTORE=$RUNNER_TEMP/binge.p12; echo "$KEYSTORE" | base64 -d > "$BINGE_KEYSTORE"; trap 'rm -f "$BINGE_KEYSTORE"' EXIT; fi
           gradle --no-daemon -q :app:assembleRelease && cp app/build/outputs/apk/release/*.apk ../Binge-android-tv.apk
           gradle --no-daemon -q :app:assembleRelease -Pabi=x86 && cp app/build/outputs/apk/release/*.apk ../emulator.apk
+          gradle --no-daemon -q :app:assembleRelease -Pabi=x86 -Plook && cp app/build/outputs/apk/release/*.apk ../look.apk
           ls -la ../*.apk; unzip -lv ../Binge-android-tv.apk | sort -k3 -n -r | head -24
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: "*.apk", retention-days: 14 }

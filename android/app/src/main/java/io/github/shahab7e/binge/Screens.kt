@@ -352,3 +352,22 @@ fun square(text: String, size: Int): android.graphics.Bitmap {
     val dots = IntArray(bits.width * bits.height) { i -> if (bits[i % bits.width, i / bits.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
     return android.graphics.Bitmap.createBitmap(dots, bits.width, bits.height, android.graphics.Bitmap.Config.RGB_565)
 }
+
+/** Whose work Binge is built on. */
+class LicensesScreen(ui: MainActivity) : Screen(ui) {
+    override val view = ScrollView(ui).apply {
+        isVerticalScrollBarEnabled = false
+        isFocusable = true
+        addView(ui.column().apply {
+            setPadding(dp(MainActivity.EDGE), dp(28), dp(MainActivity.EDGE), dp(60))
+            put(ui.label("Licenses", 28f, face = Look.bold))
+            put(ui.label("Binge is free software under the GNU General Public License, version 3. It is built with Media3, RecyclerView, smbj, Bouncy Castle and ZXing (Apache 2.0 and MIT), FFmpeg (LGPL 2.1), and SQLite, reqwest, rustls and other Rust libraries (MIT, Apache 2.0, public domain).", 13f, Look.SOFT, lines = 6).apply { setLineSpacing(dp(3).toFloat(), 1f) }, dp(600), gap = 12)
+            for (name in listOf("ReadexPro", "Vazirmatn", "Lucide")) {
+                put(ui.label(if (name == "ReadexPro") "Readex Pro" else name, 16f, face = Look.medium), gap = 22)
+                put(ui.label(runCatching { ui.assets.open("LICENSE-$name.txt").bufferedReader().readText().trim() }.getOrDefault(""), 10.5f, Look.SOFT, lines = 200), dp(640), gap = 8)
+            }
+        })
+    }
+    override fun first(): View = view
+    override fun room() = ui.room(Tone.of("Settings"))
+}

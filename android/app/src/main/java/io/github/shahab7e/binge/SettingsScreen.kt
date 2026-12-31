@@ -73,10 +73,13 @@ class SettingsScreen(ui: MainActivity) : Screen(ui) {
         section("Subtitles", ui.label("The size of the letters", 13f, Look.SOFT), sizes, gap = 4)
         section("Find subtitles", *(listOf<View>(words) + SERVICES.map { (name, shown) -> keyLine(name, shown) }).toTypedArray(), gap = 4)
         section("Posters and details", key, keyLine("tmdb", "TMDB"), ui.label("This product uses the TMDB API but is not endorsed or certified by TMDB.", 11.5f, Look.SOFT), gap = 5)
-        section("About", ui.label("Binge ${ui.packageManager.getPackageInfo(ui.packageName, 0).versionName}, free software under GPL-3.0. github.com/shahab7e/Binge", 13f, Look.SOFT, lines = 2))
+        section("About", ui.label("Binge ${ui.packageManager.getPackageInfo(ui.packageName, 0).versionName}, free software under GPL-3.0. github.com/shahab7e/Binge", 13f, Look.SOFT, lines = 2),
+            licenses())
         switches()
         refresh()
     }
+
+    private fun licenses(): View = ui.button("Licenses") { ui.go(LicensesScreen(ui)) }
 
     private fun keyLine(name: String, shown: String): View {
         val typed = ui.field(if (name == "tmdb") "TMDB key or token" else "$shown key", secret = true)

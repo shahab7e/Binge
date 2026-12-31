@@ -32,8 +32,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            // Only the version for the emulator, so that the test can put a library into it.
-            isDebuggable = abis == listOf("x86")
+            // -Plook: slow, but the test can put a library with drawn pictures into it.
+            isDebuggable = hasProperty("look")
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
             signingConfig = signingConfigs.getByName(if (System.getenv("BINGE_KEYSTORE") != null) "release" else "debug")
