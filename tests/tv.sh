@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Uses the TV version on an emulator like a person with a remote control would.
 #   tests/tv.sh <apk> <folder with the clips> <folder for the results>
+# PART=use tries everything out, PART=look photographs the filled pages; without it both are done, one after the other.
 # The clips are served by Samba on this machine, which the emulator reaches as 10.0.2.2.
 set -uo pipefail
 apk=$1 clips=$(realpath "$2"); mkdir -p "$3"; out=$(realpath "$3"); app=io.github.shahab7e.binge
-failed=0
+part=${PART:-all}; failed=0
 ok() { echo "ok    $1"; }
 bad() { echo "FAIL  $1"; failed=1; shot "failed-$failed-$RANDOM"; screen | head -c 1500; echo; }
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
@@ -52,6 +53,7 @@ r=$(send 000000x '\\10.0.2.2\films' binge 'pa ss&1'); [[ $r == *"not the code"* 
 r=$(send "$code" '\\10.0.2.2\films' binge 'wrong'); [[ $r == *"refused this user name or password"* ]] && ok "a wrong password is named" || bad "a wrong password is named: $r"
 r=$(send "$code" '\\10.0.2.2\nothing' binge 'pa ss&1'); [[ $r == *"no shared folder"* ]] && ok "a wrong folder is named" || bad "a wrong folder is named: $r"
 r=$(send "$code" '\\10.0.2.2\films' binge 'pa ss&1'); [[ $r == Saved* ]] && ok "the phone adds a folder on a server" || bad "the phone adds a folder: $r"
+if [ $part != look ]; then
 # A made-up key. Where TMDB is blocked nobody can tell whether a key is right, so it is kept; where TMDB answers, a wrong one is refused.
 send_key() { curl -s -m 110 --data-urlencode "code=$code" --data-urlencode "tmdb=00000000000000000000000000000000" http://127.0.0.1:9111/ | grep -oE 'class=said>[^<]*' | cut -d'>' -f2; }
 r=$(send_key); [[ $r == *"did not accept"* ]] && ok "a wrong TMDB key is refused" || bad "a wrong TMDB key is refused: $r"
@@ -107,8 +109,9 @@ adb logcat -d -s BingePlayer | grep -E "damaged|goes on|error|at [0-9]+ dropped"
 adb logcat -d -s BingePlayer | grep -q "goes on" && adb logcat -d -s BingePlayer | grep -qE "at (2[2-9]|3[0-9])[0-9]{3} dropped" && ! adb logcat -d -s BingePlayer | grep -q ": error" && ok "a film with a damaged place goes on" || bad "a film with a damaged place goes on"
 key BACK; sleep 1; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
+fi
 # With LOOK set to a library with drawn pictures, every page is photographed for a comparison with the desktop version.
-if [ -d "${LOOK:-}" ]; then
+if [ $part != use ] && [ -d "${LOOK:-}" ]; then
   sudo rm -rf "$lib"/*; while IFS= read -r f; do mkdir -p "$lib/$(dirname "$f")"; cp "$clips/bars.mkv" "$lib/$f"; done < "$LOOK/files.txt"; chmod -R a+rX "$lib"
   # The files are others than those the library was made from. It must not notice, or it would forget where they were stopped.
   python3 - "$LOOK/library.db" "$lib" <<'PY'
