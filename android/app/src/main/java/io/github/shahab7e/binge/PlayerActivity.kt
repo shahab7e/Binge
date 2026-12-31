@@ -118,7 +118,7 @@ class PlayerActivity : Activity() {
             // Least and most are the same, so that loading never rests: on a network that is barely fast enough every second counts.
             .setPrioritizeTimeOverSizeThresholds(false).setBufferDurationsMs(90_000, 90_000, 700, 4_000).build()
         val choice = DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setPreferredTextLanguage(app.language.takeIf { it != "en" }).setTunnelingEnabled(false)) }
-        return ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(choice).setMediaSourceFactory(DefaultMediaSourceFactory(Sources(app.smb)))
+        return ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(choice).setMediaSourceFactory(DefaultMediaSourceFactory(Sources(app.smb), Readers()))
             .setSeekParameters(SeekParameters.CLOSEST_SYNC).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
                 // The TV hears the rate of the film for its own picture processing. The rate of the

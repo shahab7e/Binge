@@ -19,6 +19,12 @@ GREEN="54 197 75"
 lib=/tmp/films; rm -rf $lib; mkdir -p "$lib/Tide House/Season 1"
 ffmpeg -loglevel error -y -stream_loop 11 -i "$clips/bars.mkv" -map 0:v -map 0:a -c copy "$lib/Lantern Road (2015) 1080p.mkv"
 cp "$clips/hdr.mkv" "$lib/Harbour (2017) 2160p HDR.mkv"
+# A film with a damaged place in its middle, and one that goes on for a while after it.
+ffmpeg -loglevel error -y -stream_loop 5 -i "$clips/bars.mkv" -map 0:v -map 0:a -c copy "$lib/Torn Map (2011).mkv"
+python3 -c "
+import os,random
+p='$lib/Torn Map (2011).mkv'; n=os.path.getsize(p); random.seed(3)
+f=open(p,'r+b'); f.seek(n//4); f.write(random.randbytes(3000)); print('      damaged at',n//4,'of',n)"
 for e in 1 2 3; do cp "$clips/bars.mkv" "$lib/Tide House/Season 1/Tide.House.S01E0$e.mkv"; done
 python3 -c "open('$lib/Lantern Road (2015) 1080p.fa.srt','wb').write('1\n00:00:00,500 --> 00:00:40,000\nسلام دنيا\n'.encode('cp1256'))"
 printf '[global]\nmap to guest = never\nserver min protocol = SMB2\n[films]\npath = %s\nread only = yes\nvalid users = binge\n' $lib | sudo tee /etc/samba/smb.conf > /dev/null
@@ -57,7 +63,7 @@ key DPAD_DOWN DPAD_UP; shot home2
 # From the server to the screen
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 1
-for _ in 1 2 3; do screen > "$out/w.xml"; python3 - "$out/w.xml" <<'PY' && break
+for _ in 1 2 3 4; do screen > "$out/w.xml"; python3 - "$out/w.xml" <<'PY' && break
 import re,sys
 t=open(sys.argv[1],encoding='utf-8').read()
 sys.exit(0 if re.search(r'content-desc="Lantern Road"[^>]*focused="true"',t) or re.search(r'focused="true"[^>]*content-desc="Lantern Road"',t) else 1)
@@ -90,6 +96,14 @@ grep -qF "Continue watching" "$out/w.xml" && ok "with Continue watching" || bad 
 shot home3
 key DPAD_DOWN DPAD_DOWN DPAD_CENTER; until_seen "Episode 2" 8 && ok "a series shows its episodes" || bad "a series shows its episodes"
 shot series; key BACK; sleep 1
+# The damaged film
+adb logcat -c; found=
+for _ in 1 2 3 4 5 6 7 8; do screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map" && { found=1; break; }; key DPAD_UP; for _ in 1 2 3 4; do screen > "$out/w.xml"; grep -oE '<node [^>]*focused="true"[^>]*>' "$out/w.xml" | grep -qF "Torn Map" && { found=1; break 2; }; key DPAD_RIGHT; done; key DPAD_DOWN; done
+[ -n "$found" ] || bad "the damaged film is found"
+key DPAD_CENTER; until_seen "Play" 8; key DPAD_CENTER; sleep 28
+adb logcat -d -s BingePlayer | grep -E "damaged|goes on|error|at [0-9]+ dropped" | sed 's/.*BingePlayer: /      /' | tail -6
+adb logcat -d -s BingePlayer | grep -q "goes on" && ! adb logcat -d -s BingePlayer | grep -q ": error" && ok "a film with a damaged place goes on" || bad "a film with a damaged place goes on"
+key BACK; sleep 1; key BACK; sleep 1
 adb shell dumpsys meminfo $app | grep -E "TOTAL PSS|TOTAL:" | head -1 | sed 's/^ */      memory /'
 adb shell dumpsys gfxinfo $app | grep -E "Total frames|Janky frames:|90th|99th" | sed 's/^/      /'
 adb logcat -d -s AndroidRuntime:E | grep -A12 "FATAL" | head -40
