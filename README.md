@@ -11,11 +11,12 @@ Free, open source, written in Rust.</p>
   <a href="https://github.com/shahab7e/Binge/releases/latest"><img src="https://img.shields.io/github/v/release/shahab7e/Binge?style=flat-square&color=black&label=download" alt="Download the latest version"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-black?style=flat-square" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Linux-deb%20%7C%20rpm%20%7C%20AppImage-black?style=flat-square&logo=linux&logoColor=white" alt="Linux: deb, rpm and AppImage">
+  <a href="https://github.com/shahab7e/Binge/releases/tag/tv-0.1.0"><img src="https://img.shields.io/badge/Android%20TV-0.1-black?style=flat-square&logo=androidtv&logoColor=white" alt="Android TV"></a>
   <img src="https://img.shields.io/badge/made%20with-Rust-black?style=flat-square&logo=rust" alt="Made with Rust">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/shahab7e/Binge?style=flat-square&color=black" alt="GPL-3.0"></a>
 </p>
 
-<p align="center" dir="rtl">پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز و لینوکس، رایگان و متن‌باز · <a href="#فارسی">راهنمای فارسی</a></p>
+<p align="center" dir="rtl">پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز، لینوکس و تلویزیون اندروید، رایگان و متن‌باز · <a href="#فارسی">راهنمای فارسی</a></p>
 
 <p align="center"><img src="docs/demo.gif" width="860" alt="Binge: resting on a film changes the whole room, then films, a series and its episodes"></p>
 
@@ -64,6 +65,19 @@ The packages use the libmpv of your system, so they are small. Binge appears und
 
 > **New, and honest about it.** The Linux version was tested on Ubuntu, Debian and Fedora, on machines without a graphics card. Decoding on Intel, AMD and NVIDIA cards has not been tried by us yet, and HDR films are tone-mapped, not sent to the screen as HDR. If the window stays empty on NVIDIA, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. [Tell us](https://github.com/shahab7e/Binge/issues) how it goes.
 
+### Android TV
+
+<p align="center"><img src="docs/tv.jpg" width="860" alt="Binge on Android TV: Home and the page of a series, shown with a made-up library"></p>
+
+The same Binge for the sofa: the same pages, colours and library, made for a remote control. It plays from a shared folder of your PC or NAS, or from a USB drive, and needs no server.
+
+1. Get **`Binge-android-tv.apk`** from [its release](https://github.com/shahab7e/Binge/releases/tag/tv-0.1.0) onto the TV, with a USB stick or an app such as *Downloader*, and open it there. Android asks once whether that app may install others.
+2. Open Binge, go to **Settings** and point your phone at the square. You type the folder (`\\192.168.1.20\films`), its user name and your keys on the phone, not with the remote.
+
+Android 6 or newer, on 32-bit and 64-bit ARM, so Google TV and most TV boxes. 12 MB.
+
+> **A first version.** It was tried on one Xiaomi TV, where 4K HDR10, Dolby Vision, TrueHD and DTS-HD films played; its present look has only been tested on an emulator so far. Correcting a wrong match and choosing another poster are not there yet, and it does not update itself. If a VPN runs on the TV, allow it to reach your home network. [Tell us](https://github.com/shahab7e/Binge/issues) how it goes.
+
 ### Which keys, and why?
 
 Binge has no server of its own, so it asks these services with a key that belongs to you. All of them are optional.
@@ -74,7 +88,7 @@ Binge has no server of its own, so it asks these services with a key that belong
 | **SubDL** | Subtitles, many in Persian | [subdl.com](https://subdl.com) |
 | **OpenSubtitles** | More subtitles, matched to your exact file | [opensubtitles.com](https://www.opensubtitles.com/en/consumers) |
 
-Keys are kept in Windows Credential Manager, or on Linux in the keyring of your desktop (GNOME Keyring, KWallet or KeePassXC). Only titles, years and episode numbers are sent, plus a fingerprint of the file to OpenSubtitles.
+Keys are kept in Windows Credential Manager, on Linux in the keyring of your desktop (GNOME Keyring, KWallet or KeePassXC), or on a TV encrypted with a key of its Android keystore. Only titles, years and episode numbers are sent, plus a fingerprint of the file to OpenSubtitles.
 
 ## How it compares
 
@@ -85,9 +99,9 @@ Keys are kept in Windows Credential Manager, or on Linux in the keyring of your 
 | Works without a server | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Subtitle search while watching | ✅ | with its VLsub extension | with a script | ✅ | ✅ |
 | Free and open source | ✅ | ✅ | ✅ | Jellyfin yes, Plex no | ❌ |
-| Reaches phones and TVs | ❌ | has apps there | ❌ | ✅ | Apple devices |
+| Reaches phones and TVs | Android TV | has apps there | ❌ | ✅ | Apple devices |
 
-If you want to stream to every room, run Jellyfin. If you sit down at your PC to watch a film, try Binge.
+If you want to stream to every room and every phone, run Jellyfin. If you sit down at your PC or your TV to watch a film, try Binge.
 
 ## Keyboard
 
@@ -129,6 +143,8 @@ The script fetches libmpv and checks it against a SHA-256 hash. The setup file i
 
 `cargo test --lib` in `src-tauri` runs the tests. On Linux you need `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev` and `libmpv2`, no script, and `npx tauri build`. [linux.yml](.github/workflows/linux.yml) has every step.
 
+The Android TV version is on the branch [`tv`](https://github.com/shahab7e/Binge/tree/tv/android), in Kotlin around the same Rust library; [tv.yml](https://github.com/shahab7e/Binge/blob/tv/.github/workflows/tv.yml) has every step.
+
 How it is put together: Tauri 2 shows the interface in a transparent WebView2 over a native window that libmpv draws into, so the controls float over a real video surface instead of an HTML `<video>`. On Linux a transparent WebKitGTK view lies over a `GtkGLArea` that libmpv renders into.
 
 </details>
@@ -159,7 +175,7 @@ This product uses the TMDB API but is not endorsed or certified by TMDB. Binge i
 
 ## فارسی
 
-**Binge** پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز و لینوکس است؛ رایگان، متن‌باز و نوشته‌شده با Rust. پوشه‌های فیلمتان را نشانش می‌دهید و خودش پوستر، خلاصه، بازیگران و نام قسمت‌ها را پیدا می‌کند، یادش می‌ماند کجا مانده‌اید و تقریباً هر فایلی را، تا 4K و HDR، پخش می‌کند.
+**Binge** پخش‌کننده و کتابخانهٔ فیلم و سریال برای ویندوز، لینوکس و تلویزیون اندروید است؛ رایگان، متن‌باز و نوشته‌شده با Rust. پوشه‌های فیلمتان را نشانش می‌دهید و خودش پوستر، خلاصه، بازیگران و نام قسمت‌ها را پیدا می‌کند، یادش می‌ماند کجا مانده‌اید و تقریباً هر فایلی را، تا 4K و HDR، پخش می‌کند.
 
 - **سریع:** فیلم تقریباً بی‌درنگ باز می‌شود و پوشه‌ای با ۳۰۰۰ فایل در کمتر از یک ثانیه خوانده می‌شود.
 - **باکیفیت:** بر پایهٔ mpv، با رمزگشایی روی کارت گرافیک و رنگ‌های وفادار به فایل.
@@ -176,6 +192,8 @@ This product uses the TMDB API but is not endorsed or certified by TMDB. Binge i
 Binge پس از نصب در «Open with» ویندوز می‌آید و پخش‌کنندهٔ فعلی شما را عوض نمی‌کند. اگر خواستید همهٔ ویدیوها با Binge باز شوند، در Settings بخش Opening videos را ببینید.
 
 **لینوکس:** برای اوبونتو ۲۴.۰۴ و دبیان ۱۳ به بعد فایل `.deb`، برای فدورا فایل `.rpm` و برای بقیه `.AppImage` را از همان صفحه بگیرید. نسخهٔ لینوکس تازه است و هنوز روی کارت‌های گرافیک گوناگون امتحان نشده؛ اگر مشکلی دیدید خبر دهید.
+
+**تلویزیون اندروید:** فایل `Binge-android-tv.apk` را از [این صفحه](https://github.com/shahab7e/Binge/releases/tag/tv-0.1.0) بگیرید و با فلش یا برنامه‌ای مثل Downloader روی تلویزیون نصب کنید. بعد در Settings دوربین گوشی را روی مربع بگیرید و نشانی پوشهٔ اشتراکی و کلیدها را با گوشی وارد کنید. اندروید ۶ به بعد لازم است. این نخستین نسخه است و خودش به‌روز نمی‌شود؛ اگر مشکلی دیدید خبر دهید.
 
 اگر Binge به کارتان آمد، یک ⭐ بزرگ‌ترین کمک است. نشانی‌های حمایت مالی در بخش [Support](#support) آمده است.
 
